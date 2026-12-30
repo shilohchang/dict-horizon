@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "DICT 远见视界 · 数据同步助手",
+  "version": "1.1.0",
+  "description": "被动读取原 DICT4.0 项目列表及详情（抬头、流程、节点）全量数据，一键同步至 DICT 远见视界。",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://legacy-dict.internal/*",
+    "http://legacy-dict.internal:8080/*",
+    "https://legacy-dict.internal/*",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "DICT 远见视界 · 数据同步助手",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
+      "js": ["bridge-content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "http://legacy-dict.internal/*",
+        "http://legacy-dict.internal:8080/*",
+        "https://legacy-dict.internal/*"
+      ],
+      "js": ["page-hook.js"],
+      "world": "MAIN",
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "http://legacy-dict.internal/*",
+        "http://legacy-dict.internal:8080/*",
+        "https://legacy-dict.internal/*"
+      ],
+      "js": ["dict4-content.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
+  ]
+}
