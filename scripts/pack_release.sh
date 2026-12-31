@@ -43,7 +43,11 @@ done
 
 DOMAIN="${DOMAIN%/}"
 if [[ -z "$API_BASE_URL" ]]; then
-  API_BASE_URL="${DOMAIN}/api/v1"
+  if [[ "$DOMAIN" == "https://your-domain.example.com" ]]; then
+    API_BASE_URL="/api/v1"
+  else
+    API_BASE_URL="${DOMAIN}/api/v1"
+  fi
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

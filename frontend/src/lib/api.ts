@@ -1,7 +1,8 @@
 import { collectLoginRiskContext, getDeviceFingerprint } from "@/lib/risk-sensor";
 
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  (process.env.NODE_ENV === "production" ? "/api/v1" : "http://127.0.0.1:8000/api/v1");
 
 const TOKEN_STORAGE_KEY = "dict_horizon_access_token";
 const LAST_USERNAME_KEY = "dict_horizon_last_username";

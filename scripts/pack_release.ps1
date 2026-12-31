@@ -15,7 +15,11 @@ $ErrorActionPreference = "Stop"
 
 $Domain = $Domain.TrimEnd("/")
 if (-not $ApiBaseUrl) {
-    $ApiBaseUrl = "$Domain/api/v1"
+    if ($Domain -eq "https://your-domain.example.com") {
+        $ApiBaseUrl = "/api/v1"
+    } else {
+        $ApiBaseUrl = "$Domain/api/v1"
+    }
 }
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path

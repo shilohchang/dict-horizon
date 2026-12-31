@@ -43,10 +43,16 @@ jobs:
         shell: bash
         run: |
           SHORT_SHA="$(git rev-parse --short HEAD)"
-          TARGET_DOMAIN="${{ inputs.domain || vars.DEPLOY_DOMAIN || 'https://your-domain.example.com' }}"
+          TARGET_DOMAIN="${{ inputs.domain || vars.DEPLOY_DOMAIN || '' }}"
           TARGET_DOMAIN="${TARGET_DOMAIN%/}"
           echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "domain=${TARGET_DOMAIN}" >> "$GITHUB_OUTPUT"
+          if [[ -n "${TARGET_DOMAIN}" ]]; then
+            echo "domain=${TARGET_DOMAIN}" >> "$GITHUB_OUTPUT"
+            echo "api_base=${TARGET_DOMAIN}/api/v1" >> "$GITHUB_OUTPUT"
+          else
+            echo "domain=https://your-domain.example.com" >> "$GITHUB_OUTPUT"
+            echo "api_base=/api/v1" >> "$GITHUB_OUTPUT"
+          fi
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "release_tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
@@ -58,7 +64,7 @@ jobs:
           NEXT_PUBLIC_GIT_COMMIT: ${{ steps.meta.outputs.short_sha }}
         run: |
           chmod +x scripts/pack_release.sh
-          ./scripts/pack_release.sh --domain "${{ steps.meta.outputs.domain }}"
+          ./scripts/pack_release.sh --domain "${{ steps.meta.outputs.domain }}" --api-base "${{ steps.meta.outputs.api_base }}"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
