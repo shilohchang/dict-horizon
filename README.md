@@ -89,13 +89,20 @@ Open `http://localhost:3000` in your browser.
 
 ## Production Packaging
 
-Use the included PowerShell packaging script to build a minimal Next.js standalone bundle and clean backend release archive:
+Build a self-contained, extract-and-run production release bundle (compiled Next.js standalone frontend, clean FastAPI backend, SQL migrations, browser extension, Nginx reverse proxy template, and Linux/Windows startup scripts):
 
+**Windows (PowerShell):**
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1 -Domain "https://your-domain.example.com"
 ```
 
-The output archive is generated in `dist/dict-horizon-release.zip`.
+**Linux / macOS (Bash):**
+```bash
+chmod +x scripts/pack_release.sh
+./scripts/pack_release.sh --domain "https://your-domain.example.com"
+```
+
+The release archives (`dict-horizon-release.zip` and `dict-horizon-release.tar.gz`) are generated under `dist/`. Extract on your server and follow the included `DEPLOY.md` (`./setup_server.sh` → configure `backend/.env` → `./start_all.sh`).
 
 ## Repository Structure
 

@@ -952,33 +952,3 @@ async def passkey_login_verify(
         },
         request_id=getattr(request.state, "request_id", ""),
     )
-
-
-@router.get("/demo-accounts", response_model=ApiResponse[list[dict[str, Any]]])
-async def list_demo_accounts(
-    request: Request,
-    db: Session = Depends(get_db),
-) -> ApiResponse[list[dict[str, Any]]]:
-    """开发演示模式下返回内置 6 类角色账号清单（不含密码哈希），便于快速切换角色体验"""
-    users = db.execute(select(SysUser).order_by(SysUser.id)).scalars().all()
-    items: list[dict[str, Any]] = []
-    for u in users:
-        roles = db.execute(
-            select(SysRole)
-            .join(SysUserRole, SysUserRole.role_id == SysRole.id)
-            .where(SysUserRole.user_id == u.id)
-        ).scalars().all()
-        items.append(
-            {
-                "username": u.username,
-                "display_name": u.display_name,
-                "is_system_account": u.is_system_account,
-                "role_codes": [r.role_code for r in roles],
-                "role_names": [r.role_name for r in roles],
-                "data_scope": roles[0].data_scope if roles else "self",
-            }
-        )
-    return ApiResponse(
-        data=items,
-        request_id=getattr(request.state, "request_id", ""),
-    )

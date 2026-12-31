@@ -39,6 +39,8 @@ import { api } from "@/lib/api";
 import { getDeviceFingerprint, startAutoClickerMonitor } from "@/lib/risk-sensor";
 import { cn } from "@/lib/utils";
 
+const APP_VERSION = process.env.NEXT_PUBLIC_GIT_COMMIT || "dev";
+
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
   BarChart3,
@@ -234,9 +236,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         <header className="z-10 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/95 px-6 backdrop-blur">
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold text-foreground">
-              {BRAND.fullName}
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="truncate text-sm font-semibold text-foreground">
+                {BRAND.fullName}
+              </h1>
+              <Badge
+                variant="outline"
+                title={`Git Commit: ${APP_VERSION}`}
+                className="h-4 shrink-0 border-border/60 px-1.5 font-mono text-[10px] font-normal text-muted-foreground/65"
+              >
+                {APP_VERSION}
+              </Badge>
+            </div>
             <p className="hidden truncate text-xs text-muted-foreground sm:block">
               {BRAND.sloganEn}
             </p>

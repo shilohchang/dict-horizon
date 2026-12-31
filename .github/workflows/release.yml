@@ -1,0 +1,107 @@
+name: Build & Publish Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: "Production site URL (e.g. https://your-domain.example.com)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve build metadata
+        id: meta
+        shell: bash
+        run: |
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          TARGET_DOMAIN="${{ inputs.domain || vars.DEPLOY_DOMAIN || 'https://your-domain.example.com' }}"
+          TARGET_DOMAIN="${TARGET_DOMAIN%/}"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "domain=${TARGET_DOMAIN}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "release_tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build & Package release bundle
+        env:
+          NEXT_PUBLIC_GIT_COMMIT: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          chmod +x scripts/pack_release.sh
+          ./scripts/pack_release.sh --domain "${{ steps.meta.outputs.domain }}"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dict-horizon-release-${{ steps.meta.outputs.short_sha }}
+          path: |
+            dist/dict-horizon-release.tar.gz
+            dist/dict-horizon-release.zip
+
+      - name: Publish compiled bundle to `release` branch (for server `git pull`)
+        run: |
+          WORK_DIR="$(mktemp -d)"
+          cp -R dist/dict-horizon-release/. "${WORK_DIR}/"
+          cat > "${WORK_DIR}/.gitignore" <<'EOF'
+          backend/.env
+          backend/.venv/
+          logs/
+          *.log
+          *.pid
+          EOF
+
+          cd "${WORK_DIR}"
+          git init -b release
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "release: build ${{ steps.meta.outputs.short_sha }}"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push -f origin release
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: "DICT Horizon (${{ steps.meta.outputs.release_tag }} · ${{ steps.meta.outputs.short_sha }})"
+          body: |
+            Automated production build from commit `${{ steps.meta.outputs.short_sha }}`.
+
+            ### Server Update via Git (`release` branch)
+            ```bash
+            git fetch origin release && git reset --hard origin/release
+            ```
+          files: |
+            dist/dict-horizon-release.tar.gz
+            dist/dict-horizon-release.zip
+          fail_on_unmatched_files: true

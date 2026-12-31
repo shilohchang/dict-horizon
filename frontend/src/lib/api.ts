@@ -381,7 +381,6 @@ export const api = {
         risk_context: collectLoginRiskContext(),
       }),
     }),
-  demoAccounts: () => apiRequest<DemoAccount[]>("/auth/demo-accounts"),
   roles: () => apiRequest<RoleItem[]>("/admin/roles"),
   orgs: () =>
     apiRequest<

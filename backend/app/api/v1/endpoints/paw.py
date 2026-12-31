@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
+import json
 import secrets
 import time
 from typing import Any
@@ -9,27 +12,52 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rbac import AuthUser, require_permissions
 from app.schemas.common import ApiResponse
 from app.services.audit import write_audit_log
-from app.services.risk_control import get_client_ip
 
-router = APIRouter(prefix="/paw", tags=["CatPaw PoW Shield"])
+router = APIRouter(prefix="/paw", tags=["PoW Shield"])
 
-# CatPaw 运行期配置（默认开启，16-bit 在 WASM 多线程下约 0.2~0.8s 完成）
+# 运行期配置（默认开启，16-bit 在手机与桌面端均可快速通过）
 _PAW_CONFIG: dict[str, Any] = {
     "enabled": True,
-    "bits": 20,
+    "bits": 16,
     "worker_type": "wasm",  # wasm | native
     "token_ttl_sec": 600,
 }
 
-# 待校验挑战任务：{ task_id: { seed, exp, bits, scope, ua_hash, client_ip, created_at } }
-_PAW_TASKS: dict[str, dict[str, Any]] = {}
+# 单进程轻量防重放缓存：{ seed: exp }
+_USED_SEEDS: dict[str, float] = {}
 
-# 已通过验证的通行令牌：{ paw_token: { ua_hash, client_ip, expires_at } }
-_PAW_TOKENS: dict[str, dict[str, Any]] = {}
+
+def _signing_key() -> bytes:
+    secret = get_settings().jwt_secret_key or "dict-horizon-paw-fallback-key"
+    return hashlib.sha256(f"paw-hmac:{secret}".encode("utf-8")).digest()
+
+
+def _sign_payload(kind: str, payload: dict[str, Any]) -> str:
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = hmac.new(_signing_key(), f"{kind}.{b64}".encode("ascii"), hashlib.sha256).hexdigest()[:32]
+    return f"{kind}_{b64}.{sig}"
+
+
+def _verify_signed_payload(kind: str, token: str) -> dict[str, Any] | None:
+    prefix = f"{kind}_"
+    if not token or not token.startswith(prefix) or "." not in token:
+        return None
+    body, sig = token[len(prefix):].rsplit(".", 1)
+    expected = hmac.new(_signing_key(), f"{kind}.{body}".encode("ascii"), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, expected):
+        return None
+    try:
+        padded = body + "=" * (-len(body) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _ua_hash(request: Request) -> str:
@@ -54,25 +82,22 @@ def _has_leading_zero_bits(digest: bytes, bits: int) -> bool:
     return remaining <= 0
 
 
-def _prune_expired() -> None:
+def _prune_used() -> None:
     now = time.time()
-    for tid in [k for k, v in _PAW_TASKS.items() if v["exp"] < now]:
-        _PAW_TASKS.pop(tid, None)
-    for tok in [k for k, v in _PAW_TOKENS.items() if v["expires_at"] < now]:
-        _PAW_TOKENS.pop(tok, None)
+    for seed in [k for k, exp in _USED_SEEDS.items() if exp < now]:
+        _USED_SEEDS.pop(seed, None)
 
 
 def is_paw_token_valid(request: Request) -> bool:
     if not _PAW_CONFIG["enabled"]:
         return True
-    _prune_expired()
     tok = (request.headers.get("X-Paw-Token") or "").strip()
-    if not tok:
+    rec = _verify_signed_payload("pawtok", tok)
+    if not rec:
         return False
-    rec = _PAW_TOKENS.get(tok)
-    if not rec or rec["expires_at"] < time.time():
+    if float(rec.get("exp") or 0) < time.time():
         return False
-    return rec["ua_hash"] == _ua_hash(request)
+    return str(rec.get("ua_hash") or "") == _ua_hash(request)
 
 
 @router.get("/config", response_model=ApiResponse[dict[str, Any]])
@@ -109,7 +134,7 @@ async def update_paw_config(
     write_audit_log(
         db,
         action="paw_config_update",
-        resource_type="catpaw_shield",
+        resource_type="pow_shield",
         resource_id="global",
         detail=_PAW_CONFIG,
         user=current_user,
@@ -127,25 +152,24 @@ async def create_paw_challenge(
     payload: PawChallengeRequest,
     request: Request,
 ) -> ApiResponse[dict[str, Any]]:
-    """签发 CatPaw WASM PoW 挑战任务（兼容 catpaw.worker.min.js 的 v1 前缀协议）"""
-    _prune_expired()
-    task_id = f"paw_{secrets.token_hex(12)}"
+    """签发无状态 HMAC 签名 PoW 挑战任务（支持 Gunicorn/Uvicorn 多进程 Worker）"""
+    _prune_used()
     seed = secrets.token_hex(16)
-    exp = int(time.time()) + 180
+    exp = int(time.time()) + 300
     bits = int(_PAW_CONFIG["bits"])
     scope = (payload.scope or "dict-horizon:login").strip()[:64]
     uh = _ua_hash(request)
-    ip = get_client_ip(request)
 
-    _PAW_TASKS[task_id] = {
-        "seed": seed,
-        "exp": exp,
-        "bits": bits,
-        "scope": scope,
-        "ua_hash": uh,
-        "client_ip": ip,
-        "created_at": time.time(),
-    }
+    task_id = _sign_payload(
+        "paw",
+        {
+            "seed": seed,
+            "exp": exp,
+            "bits": bits,
+            "scope": scope,
+            "ua_hash": uh,
+        },
+    )
 
     return ApiResponse(
         data={
@@ -173,48 +197,61 @@ async def verify_paw_solution(
     payload: PawVerifyRequest,
     request: Request,
 ) -> ApiResponse[dict[str, Any]]:
-    """校验前端 CatPaw WASM Worker 算出的 nonce 是否满足 SHA-256 前导零要求"""
-    _prune_expired()
-    rec = _PAW_TASKS.pop(payload.task_id.strip(), None)
+    """无状态校验前端算出的 nonce，并签发跨 Worker 通用的 HMAC 通行令牌"""
+    _prune_used()
+    rec = _verify_signed_payload("paw", payload.task_id.strip())
     if not rec:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="CatPaw 挑战任务不存在或已过期，请刷新重试",
+            detail="人机验证任务无效或已过期，请重试",
         )
-    if rec["exp"] < time.time():
+    exp = float(rec.get("exp") or 0)
+    if exp < time.time():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="CatPaw 挑战已超时，请重试",
+            detail="人机验证已超时，请重试",
         )
-    if rec["ua_hash"] != _ua_hash(request):
+    seed = str(rec.get("seed") or "")
+    if seed in _USED_SEEDS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="人机验证任务已使用，请刷新重试",
+        )
+    uh = str(rec.get("ua_hash") or "")
+    if uh != _ua_hash(request):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="CatPaw 浏览器指纹不一致，验证被拒绝",
+            detail="浏览器环境不一致，人机验证未通过",
         )
 
+    bits = int(rec.get("bits") or 16)
+    scope = str(rec.get("scope") or "dict-horizon:login")
     nonce_str = payload.nonce.strip()
-    prefix = f"v1|{rec['seed']}|{rec['exp']}|{rec['bits']}|{rec['scope']}|{rec['ua_hash']}|"
+    prefix = f"v1|{seed}|{int(exp)}|{bits}|{scope}|{uh}|"
     digest = hashlib.sha256((prefix + nonce_str).encode("utf-8")).digest()
 
-    if not _has_leading_zero_bits(digest, int(rec["bits"])):
+    if not _has_leading_zero_bits(digest, bits):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="CatPaw 工作量证明校验未通过",
+            detail="人机验证校验未通过，请重试",
         )
 
-    paw_token = f"pawtok_{secrets.token_urlsafe(24)}"
+    _USED_SEEDS[seed] = exp
     ttl = int(_PAW_CONFIG["token_ttl_sec"])
-    _PAW_TOKENS[paw_token] = {
-        "ua_hash": rec["ua_hash"],
-        "client_ip": get_client_ip(request),
-        "expires_at": time.time() + ttl,
-    }
+    paw_token = _sign_payload(
+        "pawtok",
+        {
+            "ua_hash": uh,
+            "exp": int(time.time()) + ttl,
+            "jti": secrets.token_hex(8),
+        },
+    )
     return ApiResponse(
         data={
             "verified": True,
             "paw_token": paw_token,
             "digest_hex": digest.hex(),
-            "bits": rec["bits"],
+            "bits": bits,
             "expires_in": ttl,
         },
         request_id=getattr(request.state, "request_id", ""),

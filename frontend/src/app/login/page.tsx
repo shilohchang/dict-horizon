@@ -14,12 +14,14 @@ import {
 
 import { useAuth } from "@/components/auth/auth-context";
 import { CatPawShield } from "@/components/auth/catpaw-shield";
-import { DemoRoleSwitcher } from "@/components/auth/demo-role-switcher";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BRAND } from "@/config/navigation";
 import { api, getLastUsername } from "@/lib/api";
+
+const APP_VERSION = process.env.NEXT_PUBLIC_GIT_COMMIT || "dev";
 
 const LOGIN_BG_URL =
   "https://i0.hdslb.com/bfs/new_dyn/b42c3574a2860ba6c6cfa3c92870ef39330094126.jpg";
@@ -40,7 +42,7 @@ const METHOD_ICON: Record<string, React.ComponentType<{ className?: string }>> =
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, loginByMethod } = useAuth();
+  const { loginByMethod } = useAuth();
 
   const [username, setUsername] = useState("");
   const [queriedUser, setQueriedUser] = useState<{
@@ -109,19 +111,6 @@ export default function LoginPage() {
     }
   }
 
-  async function handleDemoQuickLogin(u: string, p: string) {
-    setError("");
-    setBusy(true);
-    try {
-      await login(u, p);
-      router.push("/");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "演示账号登录失败");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const currentMethodMeta = queriedUser?.methods.find((m) => m.code === activeMethod);
 
   return (
@@ -153,7 +142,7 @@ export default function LoginPage() {
       </div>
 
       {/* 登录框：以红框中心（top 70vh, left 50%）为锚点，展开登录方式时从中心向四周对称平滑放大 */}
-      <div className="fixed left-1/2 top-[70vh] z-10 flex w-full -translate-x-1/2 -translate-y-1/2 justify-center px-4">
+      <div className="fixed left-1/2 top-[68svh] sm:top-[70vh] z-20 flex w-full -translate-x-1/2 -translate-y-1/2 justify-center px-4">
         <div
           className={`origin-center w-full rounded-2xl border border-white/50 bg-white/40 text-slate-900 backdrop-blur-[5px] backdrop-saturate-150 shadow-[0_12px_40px_rgba(15,23,42,0.24),inset_0_1px_0_rgba(255,255,255,0.65)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] dark:border-white/20 dark:bg-slate-900/45 dark:text-slate-100 dark:shadow-[0_12px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.18)] ${
             queriedUser ? "max-w-xl p-5" : "max-w-lg p-3.5"
@@ -186,10 +175,20 @@ export default function LoginPage() {
               )}
 
               {/* 第一步：扁长方形用户名输入框 */}
-          <div className="flex items-center gap-2">
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!queriedUser && pawVerified && username.trim() && !busy) {
+                void handleQueryMethods(username);
+              }
+            }}
+          >
             <Input
               className="h-10 flex-1 rounded-lg border-white/60 bg-white/60 px-3.5 text-sm text-slate-900 placeholder:text-slate-500 backdrop-blur-sm transition-all duration-200 focus:bg-white/80 dark:border-white/20 dark:bg-slate-950/50 dark:text-white dark:focus:bg-slate-950/75"
               placeholder="输入用户名，查询可用认证方式"
+              autoComplete="username"
+              enterKeyHint="next"
               value={username}
               onChange={(e) => {
                 setUsername(e.target.value);
@@ -197,15 +196,13 @@ export default function LoginPage() {
                   setQueriedUser(null);
                 }
               }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void handleQueryMethods(username);
-              }}
             />
             {queriedUser ? (
               <Button
+                type="button"
                 size="sm"
                 variant="outline"
-                className="h-10 shrink-0 rounded-lg border-white/60 bg-white/55 px-3 text-xs transition-all duration-200 hover:bg-white/80 active:scale-95 dark:border-white/20 dark:bg-slate-900/55"
+                className="h-10 shrink-0 touch-manipulation rounded-lg border-white/60 bg-white/55 px-3 text-xs transition-all duration-200 hover:bg-white/80 active:scale-95 dark:border-white/20 dark:bg-slate-900/55"
                 onClick={() => {
                   setQueriedUser(null);
                   setCredential("");
@@ -217,15 +214,15 @@ export default function LoginPage() {
               </Button>
             ) : (
               <Button
-                className="h-10 shrink-0 rounded-lg px-4 text-sm shadow-sm transition-all duration-200 active:scale-95"
+                type="submit"
+                className="h-10 shrink-0 touch-manipulation rounded-lg px-4 text-sm shadow-sm transition-all duration-200 active:scale-95"
                 disabled={busy || !pawVerified || !username.trim()}
-                onClick={() => void handleQueryMethods(username)}
               >
                 {busy ? "查询中..." : "下一步"}
                 <ArrowRight className="ml-1 h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Button>
             )}
-          </div>
+          </form>
 
           {/* 第二步：两段式平滑展开认证方式区域（外层盒子先展开，内部认证方式渐变显现） */}
           <div className="ui-expand-box" data-open={Boolean(queriedUser)}>
@@ -412,10 +409,14 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* 独立演示角色体验浮窗（仅在 CatPaw 安全校验通过后展示） */}
-      {pawVerified && (
-        <DemoRoleSwitcher onSelectLogin={handleDemoQuickLogin} disabled={busy} />
-      )}
+      {/* 左下角低调版本标签（Git Commit） */}
+      <Badge
+        variant="outline"
+        title={`Git Commit: ${APP_VERSION}`}
+        className="pointer-events-none fixed bottom-3 left-4 z-10 h-5 border-white/15 bg-black/15 px-2 font-mono text-[10px] font-normal text-white/55 backdrop-blur-[2px]"
+      >
+        {APP_VERSION}
+      </Badge>
     </div>
   );
 }
