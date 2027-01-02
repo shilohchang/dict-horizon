@@ -103,6 +103,12 @@ export interface DemoAccount {
   data_scope: string;
 }
 
+export interface PermissionTreeNode {
+  module: string;
+  label: string;
+  children: { code: string; label: string }[];
+}
+
 export interface RoleItem {
   id: number;
   role_code: string;
@@ -110,6 +116,18 @@ export interface RoleItem {
   description: string;
   data_scope: string;
   permissions: string[];
+  user_count?: number;
+}
+
+export interface OrgItem {
+  id: number;
+  parent_id: number | null;
+  org_code: string;
+  org_name: string;
+  org_level: number;
+  region: string;
+  status: string;
+  user_count?: number;
 }
 
 export interface UserItem {
@@ -428,18 +446,66 @@ export const api = {
       }),
     }),
   roles: () => apiRequest<RoleItem[]>("/admin/roles"),
-  orgs: () =>
-    apiRequest<
-      {
-        id: number;
-        parent_id: number | null;
-        org_code: string;
-        org_name: string;
-        org_level: number;
-        region: string;
-        status: string;
-      }[]
-    >("/admin/orgs"),
+  permissionTree: () => apiRequest<PermissionTreeNode[]>("/admin/permission-tree"),
+  createRole: (payload: {
+    role_code: string;
+    role_name: string;
+    description?: string;
+    data_scope: string;
+    permissions: string[];
+  }) =>
+    apiRequest<RoleItem>("/admin/roles", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateRole: (
+    roleId: number,
+    payload: {
+      role_name?: string;
+      description?: string;
+      data_scope?: string;
+      permissions?: string[];
+    }
+  ) =>
+    apiRequest<RoleItem>(`/admin/roles/${roleId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteRole: (roleId: number) =>
+    apiRequest<{ deleted: boolean; id: number }>(`/admin/roles/${roleId}`, {
+      method: "DELETE",
+    }),
+  orgs: () => apiRequest<OrgItem[]>("/admin/orgs"),
+  createOrg: (payload: {
+    parent_id?: number | null;
+    org_code: string;
+    org_name: string;
+    org_level?: number;
+    region?: string;
+    status?: string;
+  }) =>
+    apiRequest<OrgItem>("/admin/orgs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateOrg: (
+    orgId: number,
+    payload: {
+      parent_id?: number | null;
+      org_name?: string;
+      org_level?: number;
+      region?: string;
+      status?: string;
+    }
+  ) =>
+    apiRequest<OrgItem>(`/admin/orgs/${orgId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteOrg: (orgId: number) =>
+    apiRequest<{ deleted: boolean; id: number }>(`/admin/orgs/${orgId}`, {
+      method: "DELETE",
+    }),
   users: () => apiRequest<UserItem[]>("/admin/users"),
   createUser: (payload: {
     username: string;

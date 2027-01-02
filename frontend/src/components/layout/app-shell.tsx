@@ -13,10 +13,12 @@ import {
   FileCheck2,
   FileText,
   FolderKanban,
+  KeyRound,
   LayoutDashboard,
   LogIn,
   LogOut,
   Moon,
+  Network,
   PlugZap,
   Puzzle,
   Radar,
@@ -59,6 +61,8 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Database,
   ShieldCheck,
   Users,
+  Network,
+  KeyRound,
 };
 
 const DATA_SCOPE_LABEL: Record<string, string> = {

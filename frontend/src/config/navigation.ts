@@ -133,6 +133,22 @@ export const NAV_ITEMS: NavItem[] = [
     description: "账号新增、编辑、角色与机构分配、启停控制、重置密码与一次性激活码签发。",
   },
   {
+    title: "部门管理",
+    href: "/departments",
+    icon: "Network",
+    group: "系统管理",
+    phase: "已上线",
+    description: "树形部门组织架构维护、下级部门新增、层级与启停状态管理。",
+  },
+  {
+    title: "角色与权限",
+    href: "/roles",
+    icon: "KeyRound",
+    group: "系统管理",
+    phase: "已上线",
+    description: "角色维护、数据权限范围配置与菜单功能权限树勾选分配。",
+  },
+  {
     title: "插件管理",
     href: "/plugins",
     icon: "Puzzle",
