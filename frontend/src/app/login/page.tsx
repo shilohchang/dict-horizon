@@ -16,6 +16,15 @@ import { useAuth } from "@/components/auth/auth-context";
 import { BehaviorCaptcha } from "@/components/auth/behavior-captcha";
 import { CatPawShield } from "@/components/auth/catpaw-shield";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +69,23 @@ export default function LoginPage() {
   const [expiredNotice, setExpiredNotice] = useState(false);
   const [pawVerified, setPawVerified] = useState(false);
   const [error, setError] = useState("");
+  const [banDialogReason, setBanDialogReason] = useState("");
   const [busy, setBusy] = useState(false);
+
+  function handleAuthError(err: unknown, fallback: string) {
+    const msg = err instanceof Error ? err.message : fallback;
+    if (msg.startsWith("ACCOUNT_DISABLED::")) {
+      setError("");
+      setBanDialogReason(msg.slice("ACCOUNT_DISABLED::".length) || "账号存在安全风控异常，已被系统封禁");
+      return;
+    }
+    if (msg === "Your orgnazition has been disabled.") {
+      setError("");
+      setBanDialogReason("账号存在安全风控异常，已被系统封禁");
+      return;
+    }
+    setError(msg);
+  }
 
   useEffect(() => {
     if (smsCooldown <= 0) return;
@@ -125,7 +150,7 @@ export default function LoginPage() {
       setSmsCooldown(res.data.cooldown || 60);
       setSmsNotice(`验证码已发送至 ${res.data.masked_phone}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "发送失败，请重试");
+      handleAuthError(err, "发送失败，请重试");
       setBehaviorResetKey((k) => k + 1);
     } finally {
       setSmsSending(false);
@@ -140,7 +165,7 @@ export default function LoginPage() {
       await loginByMethod(queriedUser.username, activeMethod, credential, smsToken);
       router.push("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "认证失败");
+      handleAuthError(err, "认证失败");
     } finally {
       setBusy(false);
     }
@@ -195,18 +220,12 @@ export default function LoginPage() {
               )}
 
               {error && (
-                error === "Your orgnazition has been disabled." ? (
-                  <div className="ui-scale-in mb-3 rounded-xl border border-rose-500/70 bg-rose-600/90 px-4 py-3 text-center text-sm font-semibold tracking-wide text-white shadow-lg backdrop-blur-sm">
-                    Your orgnazition has been disabled.
-                  </div>
-                ) : (
-                  <Alert
-                    variant="destructive"
-                    className="ui-scale-in mb-3 bg-rose-50/80 py-2 backdrop-blur-sm dark:bg-rose-950/70"
-                  >
-                    <AlertDescription className="text-xs">{error}</AlertDescription>
-                  </Alert>
-                )
+                <Alert
+                  variant="destructive"
+                  className="ui-scale-in mb-3 bg-rose-50/80 py-2 backdrop-blur-sm dark:bg-rose-950/70"
+                >
+                  <AlertDescription className="text-xs">{error}</AlertDescription>
+                </Alert>
               )}
 
               {/* 第一步：扁长方形用户名输入框 */}
@@ -429,6 +448,31 @@ export default function LoginPage() {
       >
         {APP_VERSION}
       </Badge>
+
+      {/* 账号封禁弹窗提示（展示具体封禁原因） */}
+      <AlertDialog
+        open={Boolean(banDialogReason)}
+        onOpenChange={(open) => {
+          if (!open) setBanDialogReason("");
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>无法登录 · 账号已被封禁</AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2 pt-1 text-left">
+              <span className="block text-foreground">{banDialogReason}</span>
+              <span className="block text-xs text-muted-foreground">
+                如有疑问，请联系系统管理员核查并解除封禁。
+              </span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setBanDialogReason("")}>
+              我知道了
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

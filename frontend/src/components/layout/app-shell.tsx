@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         .then((res) => {
           if (res.data.banned) {
             logout();
-            router.push("/login");
+            router.replace("/login");
           }
         })
         .catch(() => {

@@ -27,7 +27,13 @@ from app.models.entities import (
 )
 from app.schemas.common import ApiResponse
 from app.services.audit import write_audit_log
-from app.services.risk_control import evaluate_login_risk, get_client_ip
+from app.services.risk_control import (
+    apply_risk_violation,
+    build_ban_detail_message,
+    evaluate_login_risk,
+    get_client_ip,
+    get_device_fp,
+)
 from app.services.sms_gateway import (
     check_sms_limits,
     generate_behavior_challenge,
@@ -293,8 +299,8 @@ async def send_login_sms_code(
                 detail="当前网络存在安全风险，暂不支持发送短信",
             )
 
-    # 3. 服务端校验键鼠/触控行为轨迹动力学特征
-    ok_beh, beh_score, err_beh = verify_behavior_challenge(
+    # 3. 服务端校验键鼠/触控行为轨迹（机器特征仅在后台静默记录扣分，不立即暴露给前端）
+    ok_beh, beh_score, anomaly_rules, err_beh = verify_behavior_challenge(
         payload.challenge_id, payload.behavior_proof
     )
     if not ok_beh:
@@ -308,6 +314,27 @@ async def send_login_sms_code(
     user = db.execute(select(SysUser).where(SysUser.username == uname)).scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="账号不存在")
+
+    # 若存在行为异常特征，后台静默写入 risk_event 并扣分；仅在达到封号阈值时才直接拦截
+    if anomaly_rules:
+        device_fp = get_device_fp(request)
+        ua = (request.headers.get("User-Agent") or "").strip()
+        for rcode in anomaly_rules:
+            profile, _, did_ban = apply_risk_violation(
+                db,
+                user=user,
+                rule_code=rcode,
+                client_ip=client_ip,
+                device_fp=device_fp,
+                user_agent=ua,
+                detail={"behavior_score": beh_score, "source": "sms_send"},
+                request=request,
+            )
+            if did_ban:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=build_ban_detail_message(db, profile),
+                )
 
     binding = _get_or_create_binding(db, user.id)
     if not binding.phone:

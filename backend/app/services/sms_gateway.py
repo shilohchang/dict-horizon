@@ -130,73 +130,69 @@ def generate_behavior_challenge(mode: str = "desktop", ttl_seconds: int = 180) -
 def verify_behavior_challenge(
     challenge_id: str,
     proof: dict[str, Any],
-) -> tuple[bool, int, str]:
+) -> tuple[bool, int, list[str], str]:
     """
-    服务端行为轨迹动力学核验，返回 (passed, human_score, error_message)。
-    检测维度：
-    - HMAC 签名、有效期与单次消费防重放
-    - 原生事件可信度 (isTrusted)
-    - 桌面端双键按住状态与双键微观错峰时间差
-    - 移动端长按起步时长
-    - 拖动终点落点误差、总耗时合理区间、速度分布方差与 Y 轴自然抖动
+    服务端行为轨迹动力学核验，返回 (interaction_ok, human_score, anomaly_rule_codes, interaction_error)。
+    - 基础交互错误（未拖进目标区/过期/未按住键）返回 interaction_ok=False；
+    - 机器特征异常（合成事件、零错峰、匀速直线零抖动）只收集到 anomaly_rule_codes，由调用方在后台静默记录并累计风控分，不立即暴露给前端。
     """
     _prune_caches()
     rec = _verify_token("beh", (challenge_id or "").strip())
     if not rec:
-        return False, 0, "行为验证无效，请重试"
+        return False, 0, [], "验证已失效，请重试"
     exp = float(rec.get("exp") or 0)
     if exp < time.time():
-        return False, 0, "行为验证已过期，请重试"
+        return False, 0, [], "验证已过期，请重试"
     nonce = str(rec.get("n") or "")
     if not nonce or nonce in _USED_BEHAVIORS:
-        return False, 0, "行为验证已失效，请重新验证"
+        return False, 0, [], "验证已失效，请重试"
 
     if not isinstance(proof, dict):
-        return False, 0, "缺少行为验证数据"
-
-    # 1. 拒绝伪造合成事件
-    if int(proof.get("untrusted_events") or 0) > 0:
-        return False, 10, "检测到异常操作，请重新验证"
+        return False, 0, [], "请完成拖动验证"
 
     mode = str(rec.get("m") or "desktop")
     expected_codes = list(rec.get("kc") or [])
     target_pct = float(rec.get("tp") or 75)
 
     score = 100
+    anomalies: list[str] = []
 
-    # 2. 桌面端双键校验 / 移动端长按校验
+    # 1. 基础交互完整性校验（面向用户的正常操作引导）
     if mode == "desktop":
         pressed_codes = [str(c) for c in (proof.get("pressed_codes") or [])]
         if not all(kc in pressed_codes for kc in expected_codes):
-            return False, 20, "请同时按住指定按键后完成拖动"
+            return False, 20, [], "请按住指定按键后完成拖动"
         if not bool(proof.get("keys_held_during_drag")):
-            return False, 25, "拖动过程中请保持按键不松开"
-        key_delta_ms = abs(float(proof.get("key_delta_ms") or 0))
-        if key_delta_ms == 0.0:
-            score -= 20  # 机器同步触发特征
-        elif key_delta_ms > 2500:
-            score -= 10
-        key_to_drag_ms = float(proof.get("key_to_drag_ms") or 0)
-        if key_to_drag_ms < 20:
-            score -= 15  # 几乎零反应时间
+            return False, 25, [], "拖动期间请保持按键不松开"
     else:
         hold_ms = float(proof.get("hold_ms") or 0)
         if hold_ms < 140:
-            return False, 25, "请先长按滑块后再拖动"
+            return False, 25, [], "请先长按滑块后再拖动"
 
-    # 3. 落点精度与总耗时校验
     final_pct = float(proof.get("final_pct") or 0)
     if abs(final_pct - target_pct) > 8.5:
-        return False, 30, "请将滑块准确拖至目标区域"
+        return False, 30, [], "请将滑块拖至目标区域内"
+
+    points = proof.get("points") or []
+    if not isinstance(points, list) or len(points) < 4:
+        return False, 20, [], "请完整拖动滑块至目标区域"
+
+    # 2. 以下为静默风控特征识别（不直接弹窗报错，仅返回 anomaly_rule_codes 供后台静默扣分累计）
+    if int(proof.get("untrusted_events") or 0) > 0:
+        score -= 40
+        anomalies.append("behavior_untrusted_event")
+
+    if mode == "desktop":
+        key_delta_ms = abs(float(proof.get("key_delta_ms") or 0))
+        key_to_drag_ms = float(proof.get("key_to_drag_ms") or 0)
+        if key_delta_ms == 0.0 or key_to_drag_ms < 20:
+            score -= 25
+            anomalies.append("behavior_key_timing")
 
     duration_ms = float(proof.get("duration_ms") or 0)
     if duration_ms < 220 or duration_ms > 20000:
-        return False, 25, "拖动速度异常，请重试"
-
-    # 4. 轨迹点数与动力学特征（速度方差 + Y 轴自然抖动）
-    points = proof.get("points") or []
-    if not isinstance(points, list) or len(points) < 6:
-        return False, 20, "拖动轨迹不完整，请重试"
+        score -= 25
+        anomalies.append("behavior_bot_drag")
 
     speeds: list[float] = []
     ys: list[float] = []
@@ -215,25 +211,18 @@ def verify_behavior_challenge(
                 speeds.append((x - prev_x) / dt)
         prev_t, prev_x = t, x
 
-    if len(speeds) < 4:
-        return False, 20, "拖动轨迹采样不足，请重试"
-
-    mean_spd = sum(speeds) / len(speeds)
-    variance = sum((s - mean_spd) ** 2 for s in speeds) / len(speeds)
-    std_spd = math.sqrt(variance)
-    # 严格匀速直线拖动判定为脚本
-    if std_spd < 0.015:
-        score -= 35
-
-    y_span = (max(ys) - min(ys)) if ys else 0.0
-    if y_span < 0.5 and len(points) >= 10:
-        score -= 20  # 完全零抖动水平线
-
-    if score < 60:
-        return False, max(0, score), "未通过安全验证，请重试"
+    if len(speeds) >= 4:
+        mean_spd = sum(speeds) / len(speeds)
+        variance = sum((s - mean_spd) ** 2 for s in speeds) / len(speeds)
+        std_spd = math.sqrt(variance)
+        y_span = (max(ys) - min(ys)) if ys else 0.0
+        if std_spd < 0.015 or (y_span < 0.5 and len(points) >= 10):
+            score -= 35
+            if "behavior_bot_drag" not in anomalies:
+                anomalies.append("behavior_bot_drag")
 
     _USED_BEHAVIORS[nonce] = exp
-    return True, score, ""
+    return True, max(0, score), anomalies, ""
 
 
 # ============================================================================

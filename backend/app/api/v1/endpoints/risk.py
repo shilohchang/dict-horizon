@@ -12,6 +12,7 @@ from app.services.risk_control import (
     BAN_DISPLAY_MESSAGE,
     RISK_RULES,
     apply_risk_violation,
+    build_ban_detail_message,
     get_client_ip,
     get_device_fp,
     get_risk_settings,
@@ -61,7 +62,7 @@ async def report_behavior_anomaly(
     current_user: AuthUser = Depends(get_current_user),
 ) -> ApiResponse[dict[str, Any]]:
     """前端行为探针上报：监测到鼠标点击器、WebDriver/AI助手或异常高频抓取时触发扣分/封号"""
-    if payload.rule_code not in ("auto_clicker", "suspected_ai_assistant", "suspected_crawler"):
+    if payload.rule_code not in RISK_RULES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不支持的行为风控类型")
 
     user = db.get(SysUser, current_user.id)
@@ -88,7 +89,8 @@ async def report_behavior_anomaly(
             "risk_score": profile.risk_score,
             "status": profile.status,
             "banned": did_ban,
-            "ban_message": BAN_DISPLAY_MESSAGE if did_ban else "",
+            "ban_message": build_ban_detail_message(db, profile) if did_ban else "",
+            "ban_reason": profile.ban_reason if did_ban else "",
             "event_id": ev.id,
         },
         request_id=getattr(request.state, "request_id", ""),
@@ -167,7 +169,8 @@ async def trigger_risk_rule_for_user(
             "risk_score": profile.risk_score,
             "status": profile.status,
             "banned": did_ban,
-            "ban_message": BAN_DISPLAY_MESSAGE if did_ban else "",
+            "ban_message": build_ban_detail_message(db, profile) if did_ban else "",
+            "ban_reason": profile.ban_reason if did_ban else "",
             "event_id": ev.id,
         },
         request_id=getattr(request.state, "request_id", ""),
