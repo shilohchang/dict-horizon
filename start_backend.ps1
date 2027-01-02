@@ -1,0 +1,2 @@
+Set-Location (Join-Path $PSScriptRoot "backend")
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips="127.0.0.1"

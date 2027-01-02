@@ -1,0 +1,3 @@
+module.exports=[68611,a=>{"use strict";let b={src:a.i(10585).default,width:48,height:48};a.s(["default",0,b])},71813,a=>{"use strict";var b=a.i(7997),c=a.i(27463);a.s(["default",0,function(){return(0,b.jsx)(c.f,{title:"方案中心",phase:"阶段 5",description:"基于商机、能力库、案例库与方案模板辅助生成章节化方案草稿。",capabilities:["章节化编辑、插入能力条目与历史案例、自动标注引用来源","强制标注“AI 辅助生成草稿，需人工审核”水印与状态流转","支持方案版本管理与 Word / PDF 导出"]})}])},93695,(a,b,c)=>{b.exports=a.x("next/dist/shared/lib/no-fallback-error.external.js",()=>require("next/dist/shared/lib/no-fallback-error.external.js"))},10585,a=>{a.v("/_next/static/media/favicon.117ezoe8m31dk.ico"+(globalThis.NEXT_CLIENT_ASSET_SUFFIX||""))},6306,function(a){a.n(a.i(71813))}];
+
+//# sourceMappingURL=%5Broot-of-the-server%5D__0avh7yneoy9ec._.js.map

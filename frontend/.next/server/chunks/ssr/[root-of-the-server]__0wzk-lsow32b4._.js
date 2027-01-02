@@ -1,0 +1,3 @@
+module.exports=[92631,a=>{"use strict";var b=a.i(7997),c=a.i(27463);a.s(["default",0,function(){return(0,b.jsx)(c.f,{title:"报批中心",phase:"阶段 5",description:"辅助生成商机报备、立项请示、审批单等结构化报批材料草稿。",capabilities:["自动引用商机研判结论、方案摘要、风险提示与原始来源依据","模板化结构输出并支持 Word / PDF 导出，严禁生成正式公文编号","支持人工审核流转与导出审计留痕"]})}])},68611,a=>{"use strict";let b={src:a.i(10585).default,width:48,height:48};a.s(["default",0,b])},93695,(a,b,c)=>{b.exports=a.x("next/dist/shared/lib/no-fallback-error.external.js",()=>require("next/dist/shared/lib/no-fallback-error.external.js"))},31530,function(a){a.n(a.i(92631))},10585,a=>{a.v("/_next/static/media/favicon.117ezoe8m31dk.ico"+(globalThis.NEXT_CLIENT_ASSET_SUFFIX||""))}];
+
+//# sourceMappingURL=%5Broot-of-the-server%5D__0wzk-lsow32b4._.js.map

@@ -1,0 +1,22 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/admin/page": "/admin",
+  "/approvals/page": "/approvals",
+  "/assessments/page": "/assessments",
+  "/customers/page": "/customers",
+  "/departments/page": "/departments",
+  "/favicon.ico/route": "/favicon.ico",
+  "/knowledge/page": "/knowledge",
+  "/login/page": "/login",
+  "/page": "/",
+  "/plugins/page": "/plugins",
+  "/projects/page": "/projects",
+  "/proposals/page": "/proposals",
+  "/radar/page": "/radar",
+  "/reports/page": "/reports",
+  "/roles/page": "/roles",
+  "/signals/page": "/signals",
+  "/sources/page": "/sources",
+  "/users/page": "/users"
+}

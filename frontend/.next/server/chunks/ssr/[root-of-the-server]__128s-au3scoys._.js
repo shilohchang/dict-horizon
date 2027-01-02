@@ -1,0 +1,3 @@
+module.exports=[68611,a=>{"use strict";let b={src:a.i(10585).default,width:48,height:48};a.s(["default",0,b])},5318,a=>{"use strict";var b=a.i(7997),c=a.i(27463);a.s(["default",0,function(){return(0,b.jsx)(c.f,{title:"知识库与模板库",phase:"阶段 5",description:"沉淀运营商能力库、历史案例库、方案/报批模板、评分规则与敏感词库。",capabilities:["能力库、案例库、方案模板、报批模板与敏感词库分权限维护","支持版本号管理、检索引用与来源追溯","为研判中心、方案中心与报批中心提供可追溯知识依据"]})}])},93695,(a,b,c)=>{b.exports=a.x("next/dist/shared/lib/no-fallback-error.external.js",()=>require("next/dist/shared/lib/no-fallback-error.external.js"))},10585,a=>{a.v("/_next/static/media/favicon.117ezoe8m31dk.ico"+(globalThis.NEXT_CLIENT_ASSET_SUFFIX||""))},617,function(a){a.n(a.i(5318))}];
+
+//# sourceMappingURL=%5Broot-of-the-server%5D__128s-au3scoys._.js.map

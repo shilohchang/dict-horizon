@@ -1,0 +1,35 @@
+{
+  "status": 200,
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/assessments/layout,_N_T_/assessments/page,_N_T_/assessments"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/assessments/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 114752,
+    "slots": {
+      "children": {
+        "hints": 114784,
+        "slots": {
+          "children": {
+            "hints": 114848,
+            "slots": null
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/b2799c1755c73f886d2e6caaab29b8ce9b9ba94806c4d6503260cb678d470073/$/assessments",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/assessments/page"
+    },
+    "isFallback": false
+  }
+}

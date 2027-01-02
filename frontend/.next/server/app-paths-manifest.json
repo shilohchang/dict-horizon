@@ -1,0 +1,22 @@
+{
+  "/_global-error/page": "app/_global-error/page.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/admin/page": "app/admin/page.js",
+  "/approvals/page": "app/approvals/page.js",
+  "/assessments/page": "app/assessments/page.js",
+  "/customers/page": "app/customers/page.js",
+  "/departments/page": "app/departments/page.js",
+  "/favicon.ico/route": "app/favicon.ico/route.js",
+  "/knowledge/page": "app/knowledge/page.js",
+  "/login/page": "app/login/page.js",
+  "/page": "app/page.js",
+  "/plugins/page": "app/plugins/page.js",
+  "/projects/page": "app/projects/page.js",
+  "/proposals/page": "app/proposals/page.js",
+  "/radar/page": "app/radar/page.js",
+  "/reports/page": "app/reports/page.js",
+  "/roles/page": "app/roles/page.js",
+  "/signals/page": "app/signals/page.js",
+  "/sources/page": "app/sources/page.js",
+  "/users/page": "app/users/page.js"
+}
