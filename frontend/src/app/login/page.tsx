@@ -28,7 +28,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BRAND } from "@/config/navigation";
 import { api, BehaviorProofPayload, getLastUsername } from "@/lib/api";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_GIT_COMMIT || "dev";
@@ -179,26 +178,20 @@ export default function LoginPage() {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={LOGIN_BG_URL}
-        alt="DICT Horizon 登录背景"
+        alt="Horizon"
         referrerPolicy="no-referrer"
         className="fixed inset-0 h-full w-full object-cover object-center"
       />
       <div className="fixed inset-0 bg-gradient-to-br from-slate-950/35 via-slate-900/20 to-blue-950/35 dark:from-slate-950/55 dark:via-slate-950/40 dark:to-slate-900/55" />
 
-      {/* 品牌标题与双语 Slogan（固定在上方深蓝夜空居中位置） */}
+      {/* 品牌标题（仅保留 Horizon） */}
       <div className="ui-fade-in fixed left-1/2 top-[17vh] z-10 w-full max-w-2xl -translate-x-1/2 px-4 text-center text-white">
         <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-base font-bold text-white ring-1 ring-white/45 backdrop-blur-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] transition-transform duration-300 hover:scale-105">
-          DH
+          H
         </div>
         <h1 className="text-3xl font-bold tracking-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)] sm:text-4xl">
-          {BRAND.displayNameEn} | {BRAND.displayNameZh}
+          Horizon
         </h1>
-        <p className="mt-2 text-base font-medium text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.5)]">
-          {BRAND.sloganZh}
-        </p>
-        <p className="mt-0.5 text-xs tracking-wide text-slate-100/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
-          {BRAND.sloganEn}
-        </p>
       </div>
 
       {/* 登录框：以红框中心（top 70vh, left 50%）为锚点，展开登录方式时从中心向四周对称平滑放大 */}

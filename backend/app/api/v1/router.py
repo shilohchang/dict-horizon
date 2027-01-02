@@ -8,6 +8,7 @@ from app.api.v1.endpoints import (
     customers,
     focus,
     integrations,
+    mcp_server,
     paw,
     plugins,
     projects,
@@ -34,3 +35,4 @@ api_router.include_router(signals.router)
 api_router.include_router(risk.router)
 api_router.include_router(analytics.router)
 api_router.include_router(integrations.router)
+api_router.include_router(mcp_server.router)

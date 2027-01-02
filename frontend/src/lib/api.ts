@@ -810,6 +810,18 @@ export const api = {
       { method: "POST" }
     ),
 
+  // 远程 MCP 只读访问令牌签发
+  issueMcpToken: (validDays = 30) =>
+    apiRequest<{
+      token: string;
+      expires_at: string;
+      scope: string;
+      data_scope: string;
+    }>("/mcp/token", {
+      method: "POST",
+      body: JSON.stringify({ valid_days: validDays }),
+    }),
+
   // 账号风控体系
   riskOverview: () => apiRequest<RiskOverviewResponse>("/risk/overview"),
   updateRiskSettings: (autoBanEnabled: boolean) =>

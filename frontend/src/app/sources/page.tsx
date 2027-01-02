@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-context";
+import { RemoteMcpCard } from "@/components/sources/remote-mcp-card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -168,6 +169,9 @@ export default function SourcesAndMcpPage() {
           刷新
         </Button>
       </div>
+
+      {/* 远程 MCP 对外接入卡片 */}
+      <RemoteMcpCard />
 
       {/* 核心关键指标卡 */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
