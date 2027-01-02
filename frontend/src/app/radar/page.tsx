@@ -136,15 +136,10 @@ export default function RadarPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <Radar className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-            意向和招标公告 · 四川省公共资源交易信息网（绵阳 S004）
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            每日定时拉取交易公告、逐条访问详情页抽取关键字段，并与系统已录入商机/项目自动比对
-          </p>
-        </div>
+        <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+          <Radar className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+          意向和招标公告
+        </h2>
         <div className="flex flex-wrap items-center gap-2">
           <PluginQuickActionsBar
             mountTarget="radar"
@@ -154,6 +149,19 @@ export default function RadarPage() {
             }}
             onError={(e) => setErr(e)}
           />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={rematching}
+            onClick={() => void handleRematch()}
+          >
+            {rematching ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            重新比对
+          </Button>
           <Button size="sm" variant="outline" onClick={() => void loadData()}>
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
             刷新列表
@@ -171,149 +179,6 @@ export default function RadarPage() {
           <AlertDescription>{err}</AlertDescription>
         </Alert>
       )}
-
-      {/* 顶部运行状态 KPI 卡片 */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-l-4 border-l-blue-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              每日定时采集调度
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-lg font-bold">
-              {status?.scheduler.schedule_label || "每日 07:30 自动执行"}
-            </div>
-            <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-              <Clock className="h-3 w-3" />
-              下次：
-              {status?.scheduler.next_run_at
-                ? status.scheduler.next_run_at.slice(0, 16).replace("T", " ")
-                : "-"}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-slate-900 dark:border-l-slate-200">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              已采集入库项目公告
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{status?.total_stored ?? 0} 条</div>
-            <p className="mt-1 text-xs text-muted-foreground">已自动去重并提取详情字段</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-amber-500">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              比对命中系统商机/项目
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-amber-600 dark:text-amber-400">
-              {status?.matched_stored ?? 0} 条
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">按名称、招标人与编码自动匹配</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-emerald-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              最近一次采集
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-base font-semibold">
-              {status?.last_run
-                ? status.last_run.status === "success"
-                  ? "执行成功"
-                  : "执行异常"
-                : "尚未执行"}
-            </div>
-            <p className="mt-1 truncate text-xs text-muted-foreground">
-              {status?.last_run?.finished_at
-                ? status.last_run.finished_at.slice(0, 19).replace("T", " ")
-                : "点击下方按钮立即采集"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* 手动触发采集与全量比对控制栏 */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">手动触发采集与商机比对</CardTitle>
-          <CardDescription className="text-xs">
-            除每日 07:30 自动定时巡检外，可随时按关键词、回溯天数与条数立即抓取最新公告详情
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Input
-              className="h-9 w-56 text-xs"
-              placeholder="可选关键词（如：智慧、信息化、平台）"
-              value={crawlKeyword}
-              onChange={(e) => setCrawlKeyword(e.target.value)}
-            />
-            <Select
-              value={crawlDays}
-              onValueChange={(v) => {
-                if (v) setCrawlDays(v);
-              }}
-            >
-              <SelectTrigger className="h-9 w-28 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="7">近 7 天</SelectItem>
-                <SelectItem value="30">近 30 天</SelectItem>
-                <SelectItem value="90">近 90 天</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={crawlLimit}
-              onValueChange={(v) => {
-                if (v) setCrawlLimit(v);
-              }}
-            >
-              <SelectTrigger className="h-9 w-28 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="6">抓取 6 条</SelectItem>
-                <SelectItem value="12">抓取 12 条</SelectItem>
-                <SelectItem value="24">抓取 24 条</SelectItem>
-                <SelectItem value="48">抓取 48 条</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button size="sm" disabled={crawling} onClick={() => void handleCrawlNow()}>
-              {crawling ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Play className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              {crawling ? "正在逐条抓取详情..." : "立即采集并比对"}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={rematching}
-              onClick={() => void handleRematch()}
-            >
-              {rematching ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              重新比对全部商机
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* 已采集项目筛选与卡片墙 */}
       <div className="flex flex-wrap items-center justify-between gap-2">

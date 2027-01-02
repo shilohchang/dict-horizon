@@ -118,15 +118,10 @@ export default function SignalsPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <Newspaper className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-            行业动态 · 绵阳新闻与 DICT 商机业务推荐
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            抓取腾讯新闻绵阳频道（news.qq.com/d/mianyang），自动提取关联集团、潜在商机线索与运营商 DICT 业务切入推荐
-          </p>
-        </div>
+        <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+          <Newspaper className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+          行业动态
+        </h2>
         <div className="flex flex-wrap items-center gap-2">
           <PluginQuickActionsBar
             mountTarget="signals"
@@ -153,106 +148,6 @@ export default function SignalsPage() {
           <AlertDescription>{err}</AlertDescription>
         </Alert>
       )}
-
-      {/* 顶部汇总 KPI 卡片 */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-l-4 border-l-blue-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              已保存绵阳新闻
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{total} 条</div>
-            <p className="mt-1 text-xs text-muted-foreground">插件 qq_mianyang_news 自动入库</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-amber-500">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              高价值商机资讯（≥65分）
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-amber-600 dark:text-amber-400">
-              {highValueCount} 条
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">优先按商机价值评分排序</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-emerald-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              提取集团/企事业单位
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">
-              {orgsTotal} 次
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">自动关联系统集团客户库</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-slate-900 dark:border-l-slate-200">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              覆盖行业赛道
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{industries.length} 类</div>
-            <p className="mt-1 truncate text-xs text-muted-foreground">
-              {industries.slice(0, 3).join(" / ") || "等待抓取"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* 手动触发采集控制栏 */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">采集腾讯新闻·绵阳频道</CardTitle>
-          <CardDescription className="text-xs">
-            支持按关键词定向抓取或全量抓取最新绵阳新闻，自动完成正文解析、集团抽取与 DICT 业务推荐
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Input
-              className="h-9 w-56 text-xs"
-              placeholder="可选关键词（如：高速、园区、医院）"
-              value={crawlKeyword}
-              onChange={(e) => setCrawlKeyword(e.target.value)}
-            />
-            <Select
-              value={crawlLimit}
-              onValueChange={(v) => {
-                if (v) setCrawlLimit(v);
-              }}
-            >
-              <SelectTrigger className="h-9 w-28 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="8">抓取 8 条</SelectItem>
-                <SelectItem value="15">抓取 15 条</SelectItem>
-                <SelectItem value="20">抓取 20 条</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button size="sm" disabled={crawling} onClick={() => void handleCrawlNow()}>
-              {crawling ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Play className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              {crawling ? "正在抓取并解析新闻..." : "立即抓取绵阳新闻"}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* 筛选栏 */}
       <div className="flex flex-wrap items-center justify-between gap-2">

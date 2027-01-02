@@ -156,14 +156,9 @@ export default function SourcesAndMcpPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
-            接口扩展中心（商机数据源与 MCP 服务器）
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            公开商机数据源与 MCP 服务器接入管理
-          </p>
-        </div>
+        <h2 className="text-2xl font-semibold tracking-tight">
+          数据源与 MCP 扩展
+        </h2>
         <Button size="sm" variant="outline" onClick={() => void loadAll()}>
           <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
           刷新
@@ -172,50 +167,6 @@ export default function SourcesAndMcpPage() {
 
       {/* 远程 MCP 对外接入卡片 */}
       <RemoteMcpCard />
-
-      {/* 核心关键指标卡 */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-l-4 border-l-blue-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-slate-500">已挂载 MCP 服务器</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-blue-900">{mcpServers.length} 个</div>
-            <p className="mt-1 text-xs text-slate-500">健康在线：{healthyMcp} 个</p>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-emerald-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-slate-500">公开商机数据源</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-emerald-700">{sources.length} 个</div>
-            <p className="mt-1 text-xs text-slate-500">当前启用：{enabledSources} 个</p>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-slate-900">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-slate-500">暴露 MCP 工具总数</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">
-              {mcpServers.reduce((acc, m) => acc + m.capabilities.length, 0)} 项
-            </div>
-            <p className="mt-1 text-xs text-slate-500">供 AI 研判、风控与商机雷达调用</p>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-amber-500">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-slate-500">活跃接入通道</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-amber-800">
-              {enabledSources + healthyMcp} 路
-            </div>
-            <p className="mt-1 text-xs text-slate-500">数据源与 MCP 在线通道合计</p>
-          </CardContent>
-        </Card>
-      </div>
 
       {msg && (
         <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">

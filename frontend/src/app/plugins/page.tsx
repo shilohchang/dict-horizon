@@ -251,15 +251,10 @@ export default function PluginsPage() {
     <div className="mx-auto max-w-6xl space-y-5">
       {/* 顶部标题与扫描按钮 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <Puzzle className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-            插件管理
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            统一管理已接入的数据采集与能力扩展插件，支持快捷操作挂载、调度周期与参数配置
-          </p>
-        </div>
+        <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+          <Puzzle className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+          插件管理
+        </h2>
         <div className="flex items-center gap-2">
           <Button
             size="sm"
@@ -275,47 +270,6 @@ export default function PluginsPage() {
             重新扫描插件目录
           </Button>
         </div>
-      </div>
-
-      {/* 汇总 KPI 卡片 */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card className="border-l-4 border-l-blue-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              已接入插件总数
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{data?.total_loaded ?? 0}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-emerald-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              当前启用中
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">
-              {data?.enabled_count ?? 0}
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-violet-600">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              对外快捷操作入口
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-violet-600 dark:text-violet-400">
-              {(data?.items || []).reduce(
-                (acc, item) => acc + (item.meta.quick_actions?.length || 0),
-                0
-              )}
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
       {msg && (
