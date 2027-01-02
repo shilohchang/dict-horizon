@@ -143,21 +143,23 @@ RISK_RULES: dict[str, dict[str, Any]] = {
 
 
 def build_ban_detail_message(db: Session, profile: UserRiskProfile) -> str:
-    """构造带具体原因的封禁提示（供登录页弹窗展示）"""
+    """构造对外封禁提示（不暴露任何风控评分、阈值或次数，仅说明包括但不限于具体原因）"""
     reason = (profile.ban_reason or "").strip()
-    if not reason:
-        recent = db.execute(
-            select(RiskEvent.rule_name)
-            .where(RiskEvent.user_id == profile.user_id)
-            .order_by(desc(RiskEvent.id))
-            .limit(3)
-        ).scalars().all()
-        uniq = list(dict.fromkeys([r for r in recent if r]))
-        if uniq:
-            reason = f"综合风控评分过低（{profile.risk_score} 分），触发异常：{'、'.join(uniq)}"
-        else:
-            reason = "账号存在安全风控异常，已被系统封禁"
-    return f"{BAN_DETAIL_PREFIX}{reason}"
+    if reason and "评分" not in reason and "分（" not in reason and "检测到" not in reason:
+        if "包括但不限于" in reason:
+            return f"{BAN_DETAIL_PREFIX}{reason}"
+        return f"{BAN_DETAIL_PREFIX}您的账号因触发系统安全合规策略已被限制登录，涉及原因包括但不限于：{reason}。"
+
+    recent = db.execute(
+        select(RiskEvent.rule_name)
+        .where(RiskEvent.user_id == profile.user_id)
+        .order_by(desc(RiskEvent.id))
+        .limit(4)
+    ).scalars().all()
+    uniq = list(dict.fromkeys([r for r in recent if r]))[:3]
+    if uniq:
+        return f"{BAN_DETAIL_PREFIX}您的账号因触发系统安全合规策略已被限制登录，涉及原因包括但不限于：{'、'.join(uniq)}。"
+    return f"{BAN_DETAIL_PREFIX}您的账号因触发系统安全合规策略已被限制登录，涉及原因包括但不限于：异常操作行为或违规使用行为。"
 
 
 def get_client_ip(request: Request | None, risk_context: dict[str, Any] | None = None) -> str:
@@ -304,9 +306,7 @@ def apply_risk_violation(
             .limit(4)
         ).scalars().all()
         reason_list = list(dict.fromkeys([rule["name"], *[r for r in prev_reasons if r]]))[:3]
-        detailed_reason = (
-            f"检测到 {recent_count} 次异常行为，综合风控评分降至 {new_score} 分（{'、'.join(reason_list)}）"
-        )
+        detailed_reason = f"您的账号因触发系统安全合规策略已被限制登录，涉及原因包括但不限于：{'、'.join(reason_list)}。"
         profile.status = "disabled"
         profile.ban_reason = detailed_reason[:250]
         profile.banned_at = datetime.utcnow()
@@ -473,18 +473,13 @@ def evaluate_login_risk(
             )
         )
 
-    # 5) 非移动网络登录检测（内网/本地开发网段免误封；明确上报非移动运营商或公网非移动触发）
+    # 5) 非移动网络登录检测（仅当明确上报了非运营商网络标识时触发，避免公网 HTTPS 正常访问无 ISP 头时误判）
     is_private = _is_private_or_loopback_ip(client_ip)
     if isp:
         if not any(k in isp.upper() for k in ("移动", "CMCC", "CHINA MOBILE", "内网", "LOCAL")):
             triggered_rules.append(
                 ("non_cmcc_network", {"isp": isp, "client_ip": client_ip})
             )
-    elif not is_private:
-        # 公网 IP 且未携带移动网络标识
-        triggered_rules.append(
-            ("non_cmcc_network", {"isp": "未知公网非移动网络", "client_ip": client_ip})
-        )
 
     # 6) 疑似爬虫检测（UA 特征 + 短时高频请求）
     now_ts = time.time()
