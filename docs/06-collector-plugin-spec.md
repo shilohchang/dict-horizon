@@ -1,141 +1,86 @@
-# DICT 远见视界（DICT Horizon）采集器插件开发规范 v1.0
+# DICT Horizon 插件接入规范指引（v2.0）
 
-> 适用对象：后端研发、数据采集开发、生态扩展开发  
-> 插件目录：`backend/app/plugins/collectors/`  
-> 基类源码：[base.py](file:///d:/dev/dict-horizon/backend/app/plugins/base.py) · 调度引擎：[manager.py](file:///d:/dev/dict-horizon/backend/app/plugins/manager.py) · 参考实现：[sc_ggzyjy_collector.py](file:///d:/dev/dict-horizon/backend/app/plugins/collectors/sc_ggzyjy_collector.py)
-
----
-
-## 1. 设计目标与职责边界
-
-本规范用于将所有外部公开信息源（公共资源交易网、采购意向网、政务公开网、行业资讯网等）统一封装为**独立、可热插拔的 Python 插件**，实现「放入目录 → 扫描接入 → 页面配置 → 自动调度」零主程序改动。
-
-| 职责归属 | 具体内容 |
-| :--- | :--- |
-| **插件自身负责** | 1. 声明插件元信息与可配置参数（如关键词、区域、回溯天数、最大条数）<br>2. 向目标公开网站发起请求、分页拉取列表与详情页<br>3. 抽取结构化关键字段并返回标准 `CollectorRunResult` |
-| **平台自动接管** | 1. 自动扫描加载、前端动态生成参数配置表单与启停开关<br>2. 按 `source_url` 的 SHA-256 哈希去重入库 `raw_document` 与 `policy_signal`<br>3. 与系统内所有商机（`opportunity`）和项目（`dict_project`）自动比对打分<br>4. 纳入每日定时调度（默认 07:30）、任务记录（`system_task_run`）与审计日志（`audit_log`）<br>5. 自动在「意向和招标公告」及「项目管理 → 详情」中展示 |
+> 适用对象：数据采集、外部情报与能力扩展插件开发者  
+> 插件扫描目录：`backend/app/plugins/collectors/`  
+> 管理工作台：系统管理 → **插件管理** (`/plugins`)
 
 ---
 
-## 2. 目录结构与热扫描机制
+## 1. 架构理念
 
-### 2.1 文件放置规则
-- 所有采集器插件必须放置在：`backend/app/plugins/collectors/`
-- 文件命名规范：小写字母 + 下划线，以 `_collector.py` 结尾（例如：`sc_ggzyjy_collector.py`、`ccgp_intention_collector.py`）。
-- 以下划线 `_` 开头的文件（如 `__init__.py`、`_helper.py`）会被扫描器自动忽略，可用于存放公共辅助函数。
-
-### 2.2 自动发现与热加载
-1. **启动自动扫描**：FastAPI 启动时在 `lifespan` 中自动扫描目录并注册所有合规插件。
-2. **运行期热扫描**：新增或修改插件文件后，无需重启服务，在「**系统管理 → 插件管理**」点击「**重新扫描插件目录**」（`POST /api/v1/plugins/scan`）即可重新加载。
-3. **异常隔离**：单个插件文件存在语法错误或缺少必需字段时，不会影响其他插件和主服务运行，错误信息会直接展示在「插件管理」页面顶部。
+DICT Horizon 采用 **“目录自动发现 + 元信息驱动 UI + 跨模块快捷能力挂载”** 的插件体系：
+1. 开发者只需在 `backend/app/plugins/collectors/` 放置一个符合规范的 `.py` 文件；
+2. 无需修改后端路由或前端页面代码，点击「重新扫描插件目录」即可自动注册；
+3. 系统将自动完成：
+   - 在 **插件管理 (`/plugins`)** 中以卡片形式渲染 **Logo、插件名称、描述、调度规则、快捷操作与配置参数页面**；
+   - 将插件声明的 **快捷操作（`quick_actions`）** 按 `mount_target` 自动挂载到对应业务模块顶部（例如新闻采集插件在「行业动态」页面自动展示「刷新新闻」按钮）；
+   - 自动持久化配置、按 **调度** 定时执行、去重入库、关联商机比对与全链路审计留痕。
 
 ---
 
-## 3. 核心接口与数据结构规范
+## 2. 插件元信息规范（`CollectorPluginMeta`）
 
-每个插件文件需定义至少一个继承 `BaseCollectorPlugin` 的非抽象子类，并实现 `meta` 类属性与 `collect()` 方法。
-
-### 3.1 元信息 `CollectorPluginMeta`
+每个插件必须继承 `BaseCollectorPlugin`，并声明类属性 `meta: CollectorPluginMeta`：
 
 | 字段 | 类型 | 必填 | 说明 |
-| :--- | :--- | :---: | :--- |
-| `plugin_id` | `str` | 是 | 全局唯一插件 ID（仅限小写字母、数字、下划线，≤64 字符），如 `sc_ggzyjy_s004` |
-| `name` | `str` | 是 | 中文展示名称（同步作为 `data_source.name`），如 `四川省公共资源交易信息网（绵阳 S004）` |
-| `version` | `str` | 否 | 语义化版本号，默认 `"1.0.0"` |
-| `author` | `str` | 否 | 作者或维护团队 |
-| `description` | `str` | 否 | 插件用途、采集范围与抽取字段简述 |
-| `source_type` | `str` | 否 | 枚举：`bidding`（招标/采购公告）、`gov_open`（政务公开）、`policy`（政策发文）、`news`（行业动态） |
-| `base_url` | `str` | 否 | 目标站点入口 URL，用于数据源登记与合规留痕 |
-| `default_region` | `str` | 否 | 默认区域（当单条记录未识别区域时回退），如 `"示例区域"` |
-| `default_industry` | `str` | 否 | 默认行业（当单条记录未识别行业时回退） |
-| `default_schedule` | `str` | 否 | 建议定时策略展示文本（Cron 格式），默认 `"30 7 * * *"` |
-| `config_schema` | `list[PluginConfigField]` | 否 | 可配置参数声明列表，前端据此自动渲染配置表单 |
+| :--- | :--- | :--- | :--- |
+| `plugin_id` | `str` | 是 | 全局唯一英文标识（小写字母+数字+下划线），如 `regional_news_collector` |
+| `name` | `str` | 是 | 规范中文展示名称，直接显示在插件卡片与快捷操作提示中 |
+| `version` | `str` | 是 | 语义化版本号，如 `1.2.0` |
+| `author` | `str` | 否 | 作者或维护团队名称 |
+| `logo` | `str` | 是 | 插件 Logo：支持内置图标名（`radar` / `newspaper` / `globe` / `database` / `puzzle`）或外部图片 URL（`https://...`） |
+| `logo_color` | `str` | 否 | Logo 主题色：`blue` / `emerald` / `violet` / `amber` / `rose` |
+| `description` | `str` | 是 | 简洁清晰的功能描述（建议 30~80 字），展示在插件卡片中 |
+| `source_type` | `str` | 是 | 数据类型：`bidding`（招投标）/ `news`（行业新闻）/ `gov_open`（政务公开）/ `policy`（政策） |
+| `base_url` | `str` | 否 | 公开目标站点地址 |
+| `default_region` | `str` | 否 | 默认区域回退值 |
+| `default_industry` | `str` | 否 | 默认行业回退值 |
+| `default_schedule` | `str` | 否 | 默认**调度**表达式（5 位标准分时日月周，如 `30 7 * * *` 表示每日 07:30），可在插件配置页面随时调整或暂停调度 |
+| `quick_actions` | `list[PluginQuickAction]` | 否 | 对外暴露的**快捷操作**能力入口（详见第 3 节） |
+| `config_schema` | `list[PluginConfigField]` | 否 | 动态**配置参数页面**表单声明（详见第 4 节） |
 
-### 3.2 动态参数声明 `PluginConfigField`
+---
 
-| 字段 | 类型 | 说明 |
-| :--- | :--- | :--- |
-| `key` | `str` | 参数键名，运行时通过 `config[key]` 读取（推荐统一使用 `keyword`、`days_back`、`max_items`） |
-| `label` | `str` | 前端表单展示标签（如「检索关键词」「回溯天数」） |
-| `field_type` | `str` | 控件类型：`string`（文本输入框）、`number`（数字输入框）、`boolean`（复选框） |
-| `default` | `Any` | 默认值（首次扫描入库时自动填充，后续支持在页面修改并持久化） |
-| `description` | `str` | 输入框 placeholder 提示语 |
+## 3. 快捷操作与跨模块挂载规范（`PluginQuickAction`）
 
-### 3.3 方法签名 `collect()`
-
-```python
-def collect(
-    self,
-    config: dict[str, Any],
-    existing_url_hashes: set[str] | None = None,
-) -> CollectorRunResult:
-```
-
-- `config`：已合并 `default_config`、数据库持久化配置与手动触发覆盖参数的字典；插件内部应做好类型转换与边界钳制（如 `max_items` 上限保护）。
-- `existing_url_hashes`：平台传入该数据源已入库的所有 `sha256(source_url)` 集合；**强烈建议**插件在抓取详情页前判断 `url_hash in existing_url_hashes`，已存在则跳过详情页 HTTP 请求以提升速度并降低目标站点压力。
-- 返回值 `CollectorRunResult(total_remote, items, errors)`：
-  - `total_remote`：目标接口返回的远程命中总数；
-  - `items`：`list[CollectedItem]` 标准化结果列表；
-  - `errors`：单条详情抓取失败计数（单条失败不应中断整批采集）。
-
-### 3.4 标准化结果 `CollectedItem`
+插件通过 `quick_actions` 声明对外能力入口。这些按钮不仅出现在「插件管理」卡片上，还会自动渲染到指定业务模块的顶部操作栏：
 
 | 字段 | 类型 | 必填 | 说明 |
-| :--- | :--- | :---: | :--- |
-| `external_id` | `str` | 是 | 目标站点原始记录 ID 或唯一标识 |
-| `title` | `str` | 是 | 公告/文章标题（≤250 字符） |
-| `source_url` | `str` | 是 | **原始可访问全文链接**（用于去重与合规溯源，必填） |
-| `source_name` | `str` | 是 | 来源机构或频道名称 |
-| `published_at` | `str` | 否 | 发布时间，格式 `YYYY-MM-DD HH:MM:SS` 或 `YYYY-MM-DD` |
-| `region` | `str` | 否 | 识别出的地区（如 `示例区域`） |
-| `industry` | `str` | 否 | 识别出的行业（如 `数字政府`、`智慧教育`、`智慧医疗`、`DICT信息化`） |
-| `department` | `str` | 否 | 采购人/招标人/发文部门 |
-| `cleaned_text` | `str` | 否 | 去除 HTML/脚本后的纯文本正文（用于商机比对与全文检索） |
-| `extracted` | `dict[str, Any]` | 否 | 抽取的结构化关键字段（见下表标准键约定） |
-| `raw_record` | `dict[str, Any]` | 否 | 列表接口原始 JSON 字典（便于排查与留存） |
+| :--- | :--- | :--- | :--- |
+| `action_id` | `str` | 是 | 插件内唯一动作标识，如 `refresh_news` |
+| `label` | `str` | 是 | 按钮展示名称（建议 2~6 字），如 `刷新新闻`、`采集招标公告` |
+| `description` | `str` | 否 | 悬停提示与能力说明 |
+| `icon` | `str` | 否 | 按钮图标：`refresh` / `radar` / `newspaper` / `sparkles` / `play` |
+| `mount_target` | `str` | 是 | 对外挂载的目标业务模块：`radar`（意向和招标公告）、`signals`（行业动态）、`projects`（项目管理）、`customers`（客户管理）、`global`（全局） |
+| `params_override` | `dict` | 否 | 点击该快捷操作时覆盖的运行参数，如 `{"max_items": 15}` |
 
-### 3.5 `extracted` 推荐标准键约定
-
-遵循以下键名后，前端卡片与商机比对引擎将**自动识别并高亮展示**，无需改动前端代码：
-
-| 键名 | 类型 | 用途 |
-| :--- | :--- | :--- |
-| `announcement_type` | `str` | 公告类型标签（如 `招标/采购公告`、`采购意向`、`中标结果公告`、`中标候选人公示`、`更正/澄清公告`） |
-| `buyer_name` | `str` | 招标人/采购人名称（**参与商机比对客户匹配**） |
-| `agency_name` | `str` | 招标/采购代理机构 |
-| `budget_text` | `str` | 预算/招标控制价原始文本 |
-| `budget_wan` | `float \| None` | 预算/招标控制价折算值（**单位：万元**） |
-| `winner_name` | `str` | 中标单位/成交供应商（命中商机时自动生成中标预警提示） |
-| `win_text` | `str` | 中标金额原始文本 |
-| `win_wan` | `float \| None` | 中标金额折算值（**单位：万元**） |
-| `bid_open_time` | `str` | 开标时间/投标截止时间/定标时间 |
-| `contact_phone` | `str` | 公告公开的业务联系电话 |
-| `summary` | `str` | 结构化精简摘要（≤480 字，写入 `policy_signal.summary`） |
+> 当插件在「插件管理」中被**停用**时，其挂载到业务模块的所有快捷操作按钮会自动隐藏。
 
 ---
 
-## 4. 合规与工程红线
+## 4. 配置参数页面规范（`PluginConfigField`）
 
-1. **仅采集公开合法信息**：严禁采集需登录后可见的数据、内部未公开文件、个人隐私信息或明确禁止抓取的站点。
-2. **严禁绕过反爬/验证码**：不得实现验证码破解、反爬绕过或伪造身份逻辑。
-3. **强制来源溯源**：每条 `CollectedItem` 必须提供真实有效的 `source_url`。
-4. **礼貌限流与超时控制**：
-   - 单次 HTTP 请求必须设置明确超时（建议 `timeout <= 15s`）；
-   - 连续访问详情页时必须加入请求间隔（建议 `time.sleep(0.12 ~ 0.5)`）；
-   - 单次运行必须受 `max_items` 上限约束（建议默认 12~30 条，上限 ≤60 条）。
-5. **零额外重依赖优先**：优先使用 Python 标准库（`urllib.request`、`json`、`re`、`html.parser`）或项目已安装依赖，避免引入重量级无头浏览器依赖。
+插件配置页面会根据 `config_schema` 自动渲染对应表单控件，并内置「启用开关」与「**调度**设置」区块：
+
+| 字段 | 类型 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `key` | `str` | 是 | 参数键名，将原样传入 `collect(config)` |
+| `label` | `str` | 是 | 配置项中文标题 |
+| `field_type` | `str` | 是 | 控件类型：`string`（文本输入）、`number`（数字输入）、`boolean`（复选开关）、`select`（下拉选择） |
+| `default` | `Any` | 是 | 默认值 |
+| `placeholder` | `str` | 否 | 输入框占位提示 |
+| `description` | `str` | 否 | 参数下方帮助说明 |
+| `options` | `list[str]` | 否 | 当 `field_type="select"` 时的下拉选项列表 |
 
 ---
 
-## 5. 标准插件完整模板
+## 5. 完整最小可运行插件模板
 
-将以下代码保存为 `backend/app/plugins/collectors/demo_gov_collector.py` 即可测试接入：
+将以下文件保存为 `backend/app/plugins/collectors/my_collector.py`，然后到 **插件管理 (`/plugins`)** 点击「重新扫描插件目录」即可生效：
 
 ```python
 from __future__ import annotations
 
-import hashlib
-import time
 from typing import Any
 
 from app.plugins.base import (
@@ -144,44 +89,49 @@ from app.plugins.base import (
     CollectorPluginMeta,
     CollectorRunResult,
     PluginConfigField,
+    PluginQuickAction,
 )
 
 
-class DemoGovCollectorPlugin(BaseCollectorPlugin):
-    """示例：采购意向/政务公开采集器插件"""
-
+class MyCustomCollectorPlugin(BaseCollectorPlugin):
     meta = CollectorPluginMeta(
-        plugin_id="demo_gov_intention",
-        name="政务采购意向公开采集器",
+        plugin_id="my_custom_collector",
+        name="公开采购意向采集器",
         version="1.0.0",
         author="DICT Team",
-        description="按关键词采集公开采购意向公告并提取预算与采购人信息",
+        logo="globe",
+        logo_color="violet",
+        description="按关键词采集公开采购意向信息并自动提取采购单位与预算线索。",
         source_type="bidding",
-        base_url="https://example.gov.cn/intentions",
+        base_url="https://example.gov.cn/notices",
         default_region="示例区域",
         default_industry="数字政府",
         default_schedule="30 7 * * *",
+        quick_actions=[
+            PluginQuickAction(
+                action_id="refresh_latest",
+                label="刷新采购意向",
+                description="立即拉取最新 10 条采购意向公告",
+                icon="refresh",
+                mount_target="radar",
+                params_override={"max_items": 10},
+            ),
+        ],
         config_schema=[
             PluginConfigField(
                 key="keyword",
                 label="检索关键词",
                 field_type="string",
                 default="",
-                description="如：智慧、信息化、数字化",
-            ),
-            PluginConfigField(
-                key="days_back",
-                label="回溯天数",
-                field_type="number",
-                default=30,
-                description="采集最近 N 天公告（1~180）",
+                placeholder="如：数字化、平台",
+                description="留空采集全量，填入关键词按标题过滤",
             ),
             PluginConfigField(
                 key="max_items",
                 label="单次最大条数",
                 field_type="number",
                 default=12,
-                description="单次采集上限（1~60）",
+                description="单次采集数量上限（1~50）",
             ),
         ],
     )
@@ -192,66 +142,16 @@ class DemoGovCollectorPlugin(BaseCollectorPlugin):
         existing_url_hashes: set[str] | None = None,
     ) -> CollectorRunResult:
         keyword = str(config.get("keyword") or "").strip()
-        max_items = max(1, min(60, int(config.get("max_items") or 12)))
-        seen = existing_url_hashes or set()
+        max_items = max(1, min(50, int(config.get("max_items") or 12)))
 
+        # 在此处发起合法公开 HTTP 请求并解析为 CollectedItem 列表
         items: list[CollectedItem] = []
-        errors = 0
-
-        # 1. 拉取公开列表接口（此处替换为实际 HTTP 请求）
-        raw_list: list[dict[str, Any]] = []
-
-        for rec in raw_list[:max_items]:
-            url = str(rec.get("url") or "").strip()
-            if not url:
-                continue
-            url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()
-
-            # 2. 增量跳过已入库的详情页抓取
-            cleaned_text = str(rec.get("snippet") or "")
-            if url_hash not in seen:
-                try:
-                    # TODO: 请求详情页并提取正文
-                    time.sleep(0.15)
-                except Exception:
-                    errors += 1
-
-            items.append(
-                CollectedItem(
-                    external_id=str(rec.get("id") or url_hash[:16]),
-                    title=str(rec.get("title") or "未命名公告"),
-                    source_url=url,
-                    source_name=self.meta.name,
-                    published_at=str(rec.get("published_at") or ""),
-                    region=str(rec.get("region") or self.meta.default_region),
-                    industry=self.meta.default_industry,
-                    department=str(rec.get("buyer") or ""),
-                    cleaned_text=cleaned_text,
-                    extracted={
-                        "announcement_type": "采购意向",
-                        "buyer_name": str(rec.get("buyer") or ""),
-                        "budget_wan": rec.get("budget_wan"),
-                        "summary": f"[采购意向] {rec.get('title', '')}",
-                        "keyword_used": keyword,
-                    },
-                    raw_record=rec,
-                )
-            )
-
-        return CollectorRunResult(
-            total_remote=len(raw_list),
-            items=items,
-            errors=errors,
-        )
+        return CollectorRunResult(total_remote=len(items), items=items[:max_items], errors=0)
 ```
 
 ---
 
-## 6. 接入与验收自检清单
-
-- [ ] 文件已放入 `backend/app/plugins/collectors/`，文件名不以 `_` 开头；
-- [ ] 插件类继承自 `BaseCollectorPlugin`，`meta.plugin_id` 全局唯一；
-- [ ] 已声明 `config_schema`，且 `collect()` 对入参做了类型转换与上下限校验；
-- [ ] 所有返回项均包含有效 `source_url`，金额已统一折算为 `万元`（`budget_wan` / `win_wan`）；
-- [ ] 已使用 `existing_url_hashes` 跳过重复详情页抓取，并设置了请求超时与间隔；
-- [ ] 在「**系统管理 → 插件管理**」点击「**重新扫描插件目录**」可无报错识别，点击「**立即运行**」成功入库并出现在「意向和招标公告」中。
+## 6. 合规与工程约束
+1. **仅采集公开合法数据**：严禁绕过登录鉴权、反爬验证或采集个人隐私数据，遵守目标站点 `robots.txt` 与限流规范；
+2. **控制请求频率**：访问详情页时应结合 `existing_url_hashes` 跳过已入库记录，并设置合理间隔与超时；
+3. **无状态幂等**：`collect()` 方法禁止修改全局共享状态，所有运行参数均通过 `config` 传入。

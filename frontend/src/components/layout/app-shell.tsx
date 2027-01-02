@@ -18,6 +18,7 @@ import {
   LogOut,
   Moon,
   PlugZap,
+  Puzzle,
   Radar,
   Scale,
   ShieldCheck,
@@ -28,7 +29,6 @@ import {
 
 import { AccountBindingDialog } from "@/components/auth/account-binding-dialog";
 import { useAuth } from "@/components/auth/auth-context";
-import { ComplianceOnboardingDialog } from "@/components/auth/compliance-onboarding-dialog";
 import { ImportDataButton } from "@/components/sync/import-data-button";
 import { useTheme } from "@/components/theme/theme-provider";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +48,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Building2,
   FolderKanban,
   PlugZap,
+  Puzzle,
   Radar,
   BellRing,
   Briefcase,
@@ -328,7 +329,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
-      <ComplianceOnboardingDialog username={user.username} />
     </div>
   );
 }

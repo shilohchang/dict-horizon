@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-context";
+import { PluginQuickActionsBar } from "@/components/plugins/plugin-quick-actions-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -126,10 +127,20 @@ export default function SignalsPage() {
             抓取腾讯新闻绵阳频道（news.qq.com/d/mianyang），自动提取关联集团、潜在商机线索与运营商 DICT 业务切入推荐
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={() => void loadNews()}>
-          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-          刷新
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <PluginQuickActionsBar
+            mountTarget="signals"
+            onSuccess={(s) => {
+              setMsg(s);
+              void loadNews();
+            }}
+            onError={(e) => setErr(e)}
+          />
+          <Button size="sm" variant="outline" onClick={() => void loadNews()}>
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            刷新列表
+          </Button>
+        </div>
       </div>
 
       {msg && (

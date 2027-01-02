@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-context";
+import { PluginQuickActionsBar } from "@/components/plugins/plugin-quick-actions-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -144,10 +145,20 @@ export default function RadarPage() {
             每日定时拉取交易公告、逐条访问详情页抽取关键字段，并与系统已录入商机/项目自动比对
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={() => void loadData()}>
-          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-          刷新
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <PluginQuickActionsBar
+            mountTarget="radar"
+            onSuccess={(s) => {
+              setMsg(s);
+              void loadData();
+            }}
+            onError={(e) => setErr(e)}
+          />
+          <Button size="sm" variant="outline" onClick={() => void loadData()}>
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            刷新列表
+          </Button>
+        </div>
       </div>
 
       {msg && (

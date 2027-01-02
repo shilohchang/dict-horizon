@@ -159,9 +159,12 @@ class CollectorPluginManager:
             assert rec.instance is not None
             meta = rec.instance.meta
             cfg_row = rows.get(pid)
+            raw_saved = dict((cfg_row.config_json or {}) if cfg_row else {})
+            schedule_val = str(raw_saved.pop("_schedule", "") or meta.default_schedule)
+            schedule_enabled = bool(raw_saved.pop("_schedule_enabled", True))
             effective_cfg = {
                 **meta.default_config(),
-                **((cfg_row.config_json or {}) if cfg_row else {}),
+                **raw_saved,
             }
             items.append(
                 {
@@ -172,6 +175,8 @@ class CollectorPluginManager:
                     "load_error": rec.load_error,
                     "meta": meta.to_dict(),
                     "is_enabled": bool(cfg_row.is_enabled) if cfg_row else True,
+                    "schedule": schedule_val,
+                    "schedule_enabled": schedule_enabled,
                     "config": effective_cfg,
                     "last_run_at": cfg_row.last_run_at.isoformat()
                     if cfg_row and cfg_row.last_run_at
@@ -189,12 +194,73 @@ class CollectorPluginManager:
             "file_errors": self._file_errors,
         }
 
+    def list_quick_actions(
+        self,
+        db: Session,
+        mount_target: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """返回已启用插件声明的快捷操作入口（可按目标挂载页面 mount_target 筛选）"""
+        if not self._registry:
+            self.scan_directory(db)
+        rows = {
+            r.plugin_id: r
+            for r in db.execute(select(CollectorPluginConfig)).scalars().all()
+        }
+        actions: list[dict[str, Any]] = []
+        target = (mount_target or "").strip()
+        for pid, rec in sorted(self._registry.items()):
+            if not rec.instance:
+                continue
+            cfg_row = rows.get(pid)
+            if cfg_row and not cfg_row.is_enabled:
+                continue
+            meta = rec.instance.meta
+            for qa in meta.quick_actions:
+                if target and qa.mount_target not in (target, "global"):
+                    continue
+                actions.append(
+                    {
+                        "plugin_id": pid,
+                        "plugin_name": meta.name,
+                        "plugin_logo": meta.logo,
+                        "plugin_logo_color": meta.logo_color,
+                        **qa.to_dict(),
+                    }
+                )
+        return actions
+
+    def run_quick_action(
+        self,
+        db: Session,
+        plugin_id: str,
+        action_id: str,
+        *,
+        user: AuthUser | None = None,
+    ) -> SystemTaskRun:
+        if plugin_id not in self._registry:
+            self.scan_directory(db)
+        rec = self._registry.get(plugin_id)
+        if not rec or not rec.instance:
+            raise KeyError(f"未找到插件：{plugin_id}")
+        qa = next((a for a in rec.instance.meta.quick_actions if a.action_id == action_id), None)
+        if not qa:
+            raise KeyError(f"插件 {plugin_id} 未声明快捷操作：{action_id}")
+        return self.run_plugin(
+            db,
+            plugin_id,
+            override_config=dict(qa.params_override),
+            trigger_mode=f"quick_action:{action_id}",
+            user=user,
+        )
+
     def update_plugin_config(
         self,
         db: Session,
         plugin_id: str,
         *,
         is_enabled: bool | None = None,
+        schedule: str | None = None,
+        schedule_enabled: bool | None = None,
         config: dict[str, Any] | None = None,
         user: AuthUser | None = None,
     ) -> dict[str, Any]:
@@ -215,24 +281,43 @@ class CollectorPluginManager:
 
         if is_enabled is not None:
             row.is_enabled = is_enabled
+        existing_json = dict(row.config_json or {})
+        merged = {**rec.instance.meta.default_config(), **existing_json}
         if config is not None:
-            merged = {**rec.instance.meta.default_config(), **config}
-            row.config_json = merged
+            for k, v in config.items():
+                if not str(k).startswith("_"):
+                    merged[k] = v
+        if schedule is not None and schedule.strip():
+            merged["_schedule"] = schedule.strip()[:64]
+        if schedule_enabled is not None:
+            merged["_schedule_enabled"] = bool(schedule_enabled)
+        row.config_json = merged
         db.commit()
         db.refresh(row)
+
+        out_cfg = {k: v for k, v in (row.config_json or {}).items() if not str(k).startswith("_")}
+        out_schedule = str((row.config_json or {}).get("_schedule") or rec.instance.meta.default_schedule)
+        out_schedule_enabled = bool((row.config_json or {}).get("_schedule_enabled", True))
 
         write_audit_log(
             db,
             action="plugin_config_update",
             resource_type="collector_plugin",
             resource_id=plugin_id,
-            detail={"is_enabled": row.is_enabled, "config": row.config_json},
+            detail={
+                "is_enabled": row.is_enabled,
+                "schedule": out_schedule,
+                "schedule_enabled": out_schedule_enabled,
+                "config": out_cfg,
+            },
             user=user,
         )
         return {
             "plugin_id": plugin_id,
             "is_enabled": row.is_enabled,
-            "config": row.config_json or {},
+            "schedule": out_schedule,
+            "schedule_enabled": out_schedule_enabled,
+            "config": out_cfg,
         }
 
     def _ensure_data_source(self, db: Session, plugin: BaseCollectorPlugin) -> DataSource:

@@ -15,6 +15,7 @@ from app.plugins.base import (
     CollectorPluginMeta,
     CollectorRunResult,
     PluginConfigField,
+    PluginQuickAction,
 )
 
 QQ_MIANYANG_URL = "https://news.qq.com/d/mianyang"
@@ -258,22 +259,43 @@ class QqMianyangNewsCollectorPlugin(BaseCollectorPlugin):
 
     meta = CollectorPluginMeta(
         plugin_id="qq_mianyang_news",
-        name=QQ_MIANYANG_SOURCE_NAME,
-        version="1.0.0",
+        name="区域行业新闻采集器",
+        version="1.2.0",
         author="DICT Horizon",
-        description="抓取腾讯新闻绵阳频道（news.qq.com/d/mianyang）最新资讯，自动提取提及的集团单位、潜在商机线索与运营商 DICT 业务切入推荐。",
+        logo="newspaper",
+        logo_color="emerald",
+        description="抓取公开区域新闻资讯，自动清洗正文并提取提及的集团单位、潜在商机线索与运营商 DICT 业务切入推荐。",
         source_type="news",
         base_url=QQ_MIANYANG_URL,
         default_region="绵阳",
-        default_industry="绵阳政企动态",
+        default_industry="政企行业动态",
         default_schedule="30 7 * * *",
+        quick_actions=[
+            PluginQuickAction(
+                action_id="refresh_news",
+                label="刷新新闻",
+                description="立即拉取最新行业新闻并提取集团与商机推荐",
+                icon="refresh",
+                mount_target="signals",
+                params_override={"max_items": 15},
+            ),
+            PluginQuickAction(
+                action_id="quick_top10",
+                label="快采最新 10 条",
+                description="快速抓取最新 10 条新闻资讯",
+                icon="sparkles",
+                mount_target="signals",
+                params_override={"max_items": 10},
+            ),
+        ],
         config_schema=[
             PluginConfigField(
                 key="keyword",
                 label="过滤关键词",
                 field_type="string",
                 default="",
-                description="留空抓取全部绵阳新闻，填入如「平武」「高速」「园区」仅保留相关新闻",
+                placeholder="如：园区、高速、数字化（留空抓取全量）",
+                description="留空抓取全部新闻，填入关键词后仅保留相关资讯",
             ),
             PluginConfigField(
                 key="max_items",

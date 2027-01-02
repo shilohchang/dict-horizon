@@ -754,6 +754,10 @@ export const api = {
   // 系统管理：采集器插件管理
   collectorPlugins: () =>
     apiRequest<CollectorPluginsListResponse>("/plugins"),
+  pluginQuickActions: (mountTarget?: string) => {
+    const q = mountTarget ? `?mount_target=${encodeURIComponent(mountTarget)}` : "";
+    return apiRequest<PluginQuickActionItem[]>(`/plugins/quick-actions${q}`);
+  },
   scanCollectorPlugins: () =>
     apiRequest<{
       plugins_dir: string;
@@ -764,15 +768,23 @@ export const api = {
     }>("/plugins/scan", { method: "POST" }),
   updateCollectorPlugin: (
     pluginId: string,
-    payload: { is_enabled?: boolean; config?: Record<string, unknown> }
+    payload: {
+      is_enabled?: boolean;
+      schedule?: string;
+      schedule_enabled?: boolean;
+      config?: Record<string, unknown>;
+    }
   ) =>
-    apiRequest<{ plugin_id: string; is_enabled: boolean; config: Record<string, unknown> }>(
-      `/plugins/${encodeURIComponent(pluginId)}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify(payload),
-      }
-    ),
+    apiRequest<{
+      plugin_id: string;
+      is_enabled: boolean;
+      schedule: string;
+      schedule_enabled: boolean;
+      config: Record<string, unknown>;
+    }>(`/plugins/${encodeURIComponent(pluginId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   runCollectorPlugin: (pluginId: string, config?: Record<string, unknown>) =>
     apiRequest<{
       id: number;
@@ -785,6 +797,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ config: config || null }),
     }),
+  runPluginQuickAction: (pluginId: string, actionId: string) =>
+    apiRequest<{
+      id: number;
+      task_type: string;
+      status: string;
+      summary: string;
+      detail: Record<string, unknown>;
+      finished_at: string | null;
+    }>(
+      `/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(actionId)}`,
+      { method: "POST" }
+    ),
 
   // 账号风控体系
   riskOverview: () => apiRequest<RiskOverviewResponse>("/risk/overview"),
@@ -1300,9 +1324,27 @@ export interface ScRadarItem {
 export interface CollectorPluginConfigField {
   key: string;
   label: string;
-  field_type: "string" | "number" | "boolean";
+  field_type: "string" | "number" | "boolean" | "select";
   default: string | number | boolean;
   description: string;
+  placeholder?: string;
+  options?: string[];
+}
+
+export interface PluginQuickActionSpec {
+  action_id: string;
+  label: string;
+  description: string;
+  icon: string;
+  mount_target: string;
+  params_override: Record<string, unknown>;
+}
+
+export interface PluginQuickActionItem extends PluginQuickActionSpec {
+  plugin_id: string;
+  plugin_name: string;
+  plugin_logo: string;
+  plugin_logo_color: string;
 }
 
 export interface CollectorPluginItem {
@@ -1312,6 +1354,8 @@ export interface CollectorPluginItem {
   load_status: string;
   load_error: string;
   is_enabled: boolean;
+  schedule: string;
+  schedule_enabled: boolean;
   config: Record<string, unknown>;
   last_run_at: string | null;
   last_status: string;
@@ -1321,12 +1365,15 @@ export interface CollectorPluginItem {
     name: string;
     version: string;
     author: string;
+    logo: string;
+    logo_color: string;
     description: string;
     source_type: string;
     base_url: string;
     default_region: string;
     default_industry: string;
     default_schedule: string;
+    quick_actions: PluginQuickActionSpec[];
     config_schema: CollectorPluginConfigField[];
   };
 }

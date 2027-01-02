@@ -13,6 +13,7 @@ from app.plugins.base import (
     CollectorPluginMeta,
     CollectorRunResult,
     PluginConfigField,
+    PluginQuickAction,
 )
 from app.services.sc_ggzyjy_crawler import (
     SC_GGZYJY_API_URL,
@@ -30,36 +31,59 @@ class ScGgzyjyCollectorPlugin(BaseCollectorPlugin):
 
     meta = CollectorPluginMeta(
         plugin_id="sc_ggzyjy_s004",
-        name=SC_GGZYJY_SOURCE_NAME,
-        version="1.1.0",
+        name="公共资源交易公告采集器",
+        version="1.2.0",
         author="DICT Horizon",
-        description="按交易来源（默认 S004 绵阳）与关键词定时采集四川省公共资源交易信息网公告，逐条访问详情页抽取预算、招标人、中标人等关键字段。",
+        logo="radar",
+        logo_color="blue",
+        description="按交易来源与关键词采集公开招投标与采购意向公告，自动访问详情页抽取预算、采购人与中标单位，并与在途商机比对。",
         source_type="bidding",
         base_url=f"{SC_GGZYJY_BASE_URL}/jyxx/transactionInfo.html",
         default_region="绵阳",
         default_industry="公共资源交易",
         default_schedule="30 7 * * *",
+        quick_actions=[
+            PluginQuickAction(
+                action_id="refresh_recent",
+                label="刷新招标公告",
+                description="采集近 14 天最新公共资源交易公告并自动比对商机",
+                icon="refresh",
+                mount_target="radar",
+                params_override={"days_back": 14, "max_items": 12},
+            ),
+            PluginQuickAction(
+                action_id="deep_scan_30d",
+                label="深度回溯 30 天",
+                description="拉取近 30 天最多 24 条交易公告并全量抽取详情",
+                icon="sparkles",
+                mount_target="radar",
+                params_override={"days_back": 30, "max_items": 24},
+            ),
+        ],
         config_schema=[
             PluginConfigField(
                 key="keyword",
                 label="检索关键词",
                 field_type="string",
                 default="",
-                description="留空抓取全量，填入如「平武」「智慧」仅采集标题匹配项目",
+                placeholder="如：智慧、信息化、平台（留空抓取全量）",
+                description="留空抓取全量，填入关键词后仅采集标题匹配项目",
             ),
             PluginConfigField(
                 key="trading_source",
                 label="交易来源编码",
                 field_type="string",
                 default="S004",
-                description="S004 为绵阳市公共资源交易服务中心",
+                placeholder="如：S004",
+                description="对应公开交易平台区域来源编码",
             ),
             PluginConfigField(
                 key="category_prefix",
                 label="交易分类前缀",
                 field_type="string",
                 default="002",
-                description="002 为交易信息大类（工程建设/政府采购等）",
+                placeholder="如：002",
+                description="002 为工程建设与政府采购交易大类",
             ),
             PluginConfigField(
                 key="days_back",
@@ -73,7 +97,7 @@ class ScGgzyjyCollectorPlugin(BaseCollectorPlugin):
                 label="单次最大条数",
                 field_type="number",
                 default=12,
-                description="单次采集上限（1~60），避免频繁请求目标站点",
+                description="单次采集上限（1~60）",
             ),
         ],
     )

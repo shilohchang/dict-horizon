@@ -133,6 +133,14 @@ export const NAV_ITEMS: NavItem[] = [
     description: "账号新增、编辑、角色与机构分配、启停控制、重置密码与一次性激活码签发。",
   },
   {
+    title: "插件管理",
+    href: "/plugins",
+    icon: "Puzzle",
+    group: "系统管理",
+    phase: "已上线",
+    description: "卡片化管理采集与扩展插件，支持快捷操作、调度周期与动态参数配置。",
+  },
+  {
     title: "数据源与 MCP 扩展",
     href: "/sources",
     icon: "PlugZap",
