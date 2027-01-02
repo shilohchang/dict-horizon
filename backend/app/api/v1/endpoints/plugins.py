@@ -79,7 +79,7 @@ class RunPluginRequest(BaseModel):
 
 
 @router.post("/{plugin_id}/run", response_model=ApiResponse[dict[str, Any]])
-async def run_collector_plugin(
+def run_collector_plugin(
     plugin_id: str,
     payload: RunPluginRequest,
     request: Request,
@@ -110,7 +110,7 @@ async def run_collector_plugin(
 
 
 @router.post("/{plugin_id}/actions/{action_id}", response_model=ApiResponse[dict[str, Any]])
-async def trigger_plugin_quick_action(
+def trigger_plugin_quick_action(
     plugin_id: str,
     action_id: str,
     request: Request,

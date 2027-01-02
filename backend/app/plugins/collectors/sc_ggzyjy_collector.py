@@ -180,8 +180,13 @@ class ScGgzyjyCollectorPlugin(BaseCollectorPlugin):
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=15, context=_ssl_context()) as resp:
-            body = resp.read().decode("utf-8", errors="ignore")
+        try:
+            with urllib.request.urlopen(req, timeout=8, context=_ssl_context()) as resp:
+                body = resp.read().decode("utf-8", errors="ignore")
+        except Exception as exc:
+            raise RuntimeError(
+                "连接公共资源交易平台超时或被拒绝（若服务器位于海外，目标政务网站可能拦截海外 IP，建议配置国内代理或通过国内节点采集）"
+            ) from exc
         parsed = json.loads(body)
         result = parsed.get("result") or {}
         return int(result.get("totalcount") or 0), list(result.get("records") or [])
@@ -226,6 +231,7 @@ class ScGgzyjyCollectorPlugin(BaseCollectorPlugin):
         items: list[CollectedItem] = []
         errors = 0
         seen_hashes = existing_url_hashes or set()
+        deadline = time.monotonic() + 20.0
 
         for rec in records:
             link = str(rec.get("linkurl") or "").strip()
@@ -234,13 +240,13 @@ class ScGgzyjyCollectorPlugin(BaseCollectorPlugin):
             detail_url = link if link.startswith("http") else f"{SC_GGZYJY_BASE_URL}{link}"
             url_hash = hashlib.sha256(detail_url.encode("utf-8")).hexdigest()
 
-            if url_hash in seen_hashes:
+            if url_hash in seen_hashes or time.monotonic() >= deadline:
                 cleaned_text = str(rec.get("content") or "")
             else:
                 try:
                     raw_html = _fetch_detail_html(detail_url)
                     cleaned_text = _html_to_text(raw_html)
-                    time.sleep(0.12)
+                    time.sleep(0.08)
                 except Exception:
                     errors += 1
                     cleaned_text = str(rec.get("content") or "")

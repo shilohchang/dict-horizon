@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-context";
-import { PluginManagerPanel } from "@/components/admin/plugin-manager-panel";
 import { RiskControlPanel } from "@/components/admin/risk-control-panel";
 import { FocusStarMenu } from "@/components/common/focus-star-menu";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -267,7 +266,6 @@ export default function AdminPage() {
         <TabsList className="flex flex-wrap">
           <TabsTrigger value="scope">角色权限与集团隔离</TabsTrigger>
           <TabsTrigger value="risk">风控中心</TabsTrigger>
-          <TabsTrigger value="plugins">插件管理</TabsTrigger>
           <TabsTrigger value="users">用户账号卡片</TabsTrigger>
           <TabsTrigger value="jobs">系统自动爬取与夜间 AI 审计</TabsTrigger>
           <TabsTrigger value="compliance">敏感词与合规检测</TabsTrigger>
@@ -375,11 +373,6 @@ export default function AdminPage() {
         {/* Tab: 风控中心 */}
         <TabsContent value="risk">
           <RiskControlPanel />
-        </TabsContent>
-
-        {/* Tab: 插件管理 */}
-        <TabsContent value="plugins">
-          <PluginManagerPanel />
         </TabsContent>
 
         {/* Tab 2: 用户管理（卡片） */}
