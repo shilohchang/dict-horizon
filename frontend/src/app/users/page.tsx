@@ -117,7 +117,7 @@ export default function UsersPage() {
     setFUsername("");
     setFDisplayName("");
     setFEmail("");
-    setFPassword("Horizon@2026");
+    setFPassword("");
     setFRoleCode("account_manager");
     setFOrgId(orgs[0] ? String(orgs[0].id) : "none");
     setDialogOpen(true);
@@ -578,7 +578,7 @@ export default function UsersPage() {
               <Input
                 type="password"
                 className="h-8 text-xs"
-                placeholder={editingUser ? "输入新密码（至少 6 位）" : "默认 Horizon@2026"}
+                placeholder={editingUser ? "输入新密码（至少 6 位）" : "请输入初始密码（至少 6 位）"}
                 value={fPassword}
                 onChange={(e) => setFPassword(e.target.value)}
               />

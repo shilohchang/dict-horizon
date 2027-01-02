@@ -25,7 +25,8 @@ interface AuthContextValue {
   loginByMethod: (
     username: string,
     method: string,
-    credential?: string
+    credential?: string,
+    smsToken?: string
   ) => Promise<AuthUser>;
   logout: () => void;
   refreshMe: () => Promise<void>;
@@ -78,7 +79,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginByMethod = useCallback(
-    async (username: string, method: string, credential = "") => {
+    async (
+      username: string,
+      method: string,
+      credential = "",
+      smsToken = ""
+    ) => {
       if (method === "passkey") {
         const res = await loginWithPasskeyBrowser(username);
         setStoredToken(res.access_token);
@@ -86,7 +92,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(res.user);
         return res.user;
       }
-      const res = await api.loginByMethod(username, method, credential);
+      const res = await api.loginByMethod(
+        username,
+        method,
+        credential,
+        smsToken
+      );
       setStoredToken(res.data.access_token);
       setLastUsername(res.data.user.username);
       setUser(res.data.user);

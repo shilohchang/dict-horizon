@@ -13,13 +13,14 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-context";
+import { BehaviorCaptcha } from "@/components/auth/behavior-captcha";
 import { CatPawShield } from "@/components/auth/catpaw-shield";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BRAND } from "@/config/navigation";
-import { api, getLastUsername } from "@/lib/api";
+import { api, BehaviorProofPayload, getLastUsername } from "@/lib/api";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_GIT_COMMIT || "dev";
 
@@ -47,16 +48,27 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [queriedUser, setQueriedUser] = useState<{
     username: string;
-    display_name: string;
     methods: AuthMethodItem[];
   } | null>(null);
   const [activeMethod, setActiveMethod] = useState<string>("sms");
   const [credential, setCredential] = useState("");
-  const [smsSent, setSmsSent] = useState(false);
+  const [behaviorResetKey, setBehaviorResetKey] = useState(0);
+  const [smsToken, setSmsToken] = useState("");
+  const [smsCooldown, setSmsCooldown] = useState(0);
+  const [smsSending, setSmsSending] = useState(false);
+  const [smsNotice, setSmsNotice] = useState("");
   const [expiredNotice, setExpiredNotice] = useState(false);
   const [pawVerified, setPawVerified] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (smsCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setSmsCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [smsCooldown]);
 
   const handleQueryMethods = useCallback(async (targetUser: string) => {
     const u = targetUser.trim();
@@ -67,12 +79,13 @@ export default function LoginPage() {
       const res = await api.queryAuthMethods(u);
       setQueriedUser({
         username: res.data.username,
-        display_name: res.data.display_name,
         methods: res.data.methods,
       });
       setActiveMethod(res.data.default_method || res.data.methods[0]?.code || "password");
       setCredential("");
-      setSmsSent(false);
+      setSmsToken("");
+      setSmsNotice("");
+      setBehaviorResetKey((k) => k + 1);
     } catch (err) {
       setQueriedUser(null);
       setError(err instanceof Error ? err.message : "查询认证方式失败");
@@ -97,12 +110,34 @@ export default function LoginPage() {
     }
   }, [handleQueryMethods]);
 
+  async function handleSendSms(challengeId: string, behaviorProof: BehaviorProofPayload) {
+    if (!queriedUser || !pawVerified || smsCooldown > 0 || smsSending) return;
+    setError("");
+    setSmsNotice("");
+    setSmsSending(true);
+    try {
+      const res = await api.sendSmsCode({
+        username: queriedUser.username,
+        challenge_id: challengeId,
+        behavior_proof: behaviorProof,
+      });
+      setSmsToken(res.data.sms_token);
+      setSmsCooldown(res.data.cooldown || 60);
+      setSmsNotice(`验证码已发送至 ${res.data.masked_phone}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "发送失败，请重试");
+      setBehaviorResetKey((k) => k + 1);
+    } finally {
+      setSmsSending(false);
+    }
+  }
+
   async function handleMethodLogin() {
     if (!queriedUser) return;
     setError("");
     setBusy(true);
     try {
-      await loginByMethod(queriedUser.username, activeMethod, credential);
+      await loginByMethod(queriedUser.username, activeMethod, credential, smsToken);
       router.push("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "认证失败");
@@ -229,11 +264,8 @@ export default function LoginPage() {
             <div className="ui-expand-inner">
               {queriedUser && (
                 <div className="mt-3.5 space-y-3 border-t border-white/35 pt-3.5 dark:border-white/15">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      {queriedUser.display_name}（{queriedUser.username}）
-                    </span>
-                    <span className="text-slate-700 dark:text-slate-300">选择认证方式</span>
+                  <div className="text-center text-xs font-medium text-slate-700 dark:text-slate-300">
+                    选择认证方式
                   </div>
 
                   <div className="flex flex-wrap justify-center gap-2">
@@ -264,46 +296,44 @@ export default function LoginPage() {
                     })}
                   </div>
 
-                  {currentMethodMeta && (
-                    <p
-                      key={`hint-${activeMethod}`}
-                      className="ui-fade-in text-[11px] text-slate-700 dark:text-slate-300"
-                    >
-                      {currentMethodMeta.hint}
-                    </p>
-                  )}
-
                   <div key={`panel-${activeMethod}`} className="ui-fade-in">
-                    {/* 短信验证码 */}
+                    {/* 短信验证码（PoW + 键鼠/触控行为轨迹验证） */}
                     {activeMethod === "sms" && (
-                      <div className="flex items-center gap-2">
-                        <Input
-                          className="h-10 flex-1 rounded-lg border-white/60 bg-white/60 text-sm transition-all duration-200 dark:border-white/20 dark:bg-slate-950/50"
-                          placeholder="输入 6 位短信验证码（演示：123456）"
-                          value={credential}
-                          onChange={(e) => setCredential(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") void handleMethodLogin();
-                          }}
+                      <div className="space-y-2.5">
+                        <BehaviorCaptcha
+                          disabled={!pawVerified}
+                          sending={smsSending}
+                          cooldown={smsCooldown}
+                          resetSignal={behaviorResetKey}
+                          onComplete={(cid, proof) => void handleSendSms(cid, proof)}
                         />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-10 shrink-0 rounded-lg border-white/60 bg-white/55 text-xs transition-all duration-200 active:scale-95 dark:border-white/20 dark:bg-slate-900/55"
-                          onClick={() => {
-                            setSmsSent(true);
-                            setCredential("123456");
-                          }}
-                        >
-                          {smsSent ? "已发送 (123456)" : "获取验证码"}
-                        </Button>
-                        <Button
-                          className="h-10 shrink-0 rounded-lg px-4 transition-all duration-200 active:scale-95"
-                          disabled={busy || !credential.trim()}
-                          onClick={() => void handleMethodLogin()}
-                        >
-                          登录
-                        </Button>
+
+                        {smsNotice && (
+                          <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            {smsNotice}
+                          </div>
+                        )}
+
+                        <div className="flex items-center gap-2">
+                          <Input
+                            className="h-10 flex-1 rounded-lg border-white/60 bg-white/60 font-mono text-sm transition-all duration-200 dark:border-white/20 dark:bg-slate-950/50"
+                            placeholder="输入 6 位短信验证码"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={credential}
+                            onChange={(e) => setCredential(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") void handleMethodLogin();
+                            }}
+                          />
+                          <Button
+                            className="h-10 shrink-0 touch-manipulation rounded-lg px-5 transition-all duration-200 active:scale-95"
+                            disabled={busy || !credential.trim() || !smsToken}
+                            onClick={() => void handleMethodLogin()}
+                          >
+                            登录
+                          </Button>
+                        </div>
                       </div>
                     )}
 
@@ -314,39 +344,21 @@ export default function LoginPage() {
                           <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-white text-slate-900 shadow-sm">
                             <QrCode className="h-8 w-8" />
                           </div>
-                          <div className="text-xs">
-                            <div className="font-semibold">微信 / 企业微信扫码登录</div>
-                            <div className="text-slate-600 dark:text-slate-400">
-                              演示模式可点击右侧按钮模拟扫码确认
-                            </div>
-                          </div>
+                          <div className="text-xs font-semibold">微信扫码登录</div>
                         </div>
-                        <Button
-                          size="sm"
-                          className="transition-all duration-200 active:scale-95"
-                          disabled={busy}
-                          onClick={() => void handleMethodLogin()}
-                        >
-                          模拟扫码通过
-                        </Button>
                       </div>
                     )}
 
                     {/* Passkey */}
                     {activeMethod === "passkey" && (
                       <div className="flex items-center justify-between gap-3 rounded-xl border border-white/45 bg-white/45 p-3 dark:border-white/15 dark:bg-slate-950/40">
-                        <div className="flex items-center gap-2.5 text-xs">
-                          <Fingerprint className="h-6 w-6 text-blue-700 dark:text-blue-400" />
-                          <div>
-                            <div className="font-semibold">Passkey 通行密钥免密验证</div>
-                            <div className="text-slate-600 dark:text-slate-400">
-                              调用设备生物识别 / Windows Hello 验证身份
-                            </div>
-                          </div>
+                        <div className="flex items-center gap-2.5 text-xs font-semibold">
+                          <Fingerprint className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+                          <span>Passkey 通行密钥</span>
                         </div>
                         <Button
                           size="sm"
-                          className="transition-all duration-200 active:scale-95"
+                          className="touch-manipulation transition-all duration-200 active:scale-95"
                           disabled={busy}
                           onClick={() => void handleMethodLogin()}
                         >
@@ -355,12 +367,12 @@ export default function LoginPage() {
                       </div>
                     )}
 
-                    {/* 激活码（一次性失效） */}
+                    {/* 激活码 */}
                     {activeMethod === "activation_code" && (
                       <div className="flex items-center gap-2">
                         <Input
                           className="h-10 flex-1 rounded-lg border-white/60 bg-white/60 font-mono text-sm uppercase transition-all duration-200 dark:border-white/20 dark:bg-slate-950/50"
-                          placeholder="输入一次性激活码（如 ACT-XXXX-XXXX）"
+                          placeholder="输入一次性激活码"
                           value={credential}
                           onChange={(e) => setCredential(e.target.value)}
                           onKeyDown={(e) => {
@@ -368,7 +380,7 @@ export default function LoginPage() {
                           }}
                         />
                         <Button
-                          className="h-10 shrink-0 rounded-lg px-5 transition-all duration-200 active:scale-95"
+                          className="h-10 shrink-0 touch-manipulation rounded-lg px-5 transition-all duration-200 active:scale-95"
                           disabled={busy || !credential.trim()}
                           onClick={() => void handleMethodLogin()}
                         >
@@ -383,7 +395,7 @@ export default function LoginPage() {
                         <Input
                           type="password"
                           className="h-10 flex-1 rounded-lg border-white/60 bg-white/60 text-sm transition-all duration-200 dark:border-white/20 dark:bg-slate-950/50"
-                          placeholder="输入登录密码（演示：Horizon@2026）"
+                          placeholder="输入登录密码"
                           value={credential}
                           onChange={(e) => setCredential(e.target.value)}
                           onKeyDown={(e) => {

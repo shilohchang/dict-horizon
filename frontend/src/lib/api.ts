@@ -55,6 +55,30 @@ export interface ApiResponse<T> {
   request_id: string;
 }
 
+export interface BehaviorChallengeData {
+  challenge_id: string;
+  mode: "desktop" | "mobile";
+  key_codes: string[];
+  key_labels: string[];
+  target_pct: number;
+  tolerance_pct: number;
+  hold_ms_min: number;
+  expires_in: number;
+}
+
+export interface BehaviorProofPayload {
+  mode: "desktop" | "mobile";
+  pressed_codes: string[];
+  keys_held_during_drag: boolean;
+  key_delta_ms: number;
+  key_to_drag_ms: number;
+  hold_ms: number;
+  final_pct: number;
+  duration_ms: number;
+  untrusted_events: number;
+  points: { t: number; x: number; y: number }[];
+}
+
 export interface AuthUser {
   id: number;
   username: string;
@@ -242,7 +266,6 @@ export const api = {
   queryAuthMethods: (username: string) =>
     apiRequest<{
       username: string;
-      display_name: string;
       is_system_account: boolean;
       default_method: string;
       methods: { code: string; label: string; hint: string }[];
@@ -250,7 +273,28 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username }),
     }),
-  loginByMethod: (username: string, method: string, credential = "") =>
+  getBehaviorChallenge: (mode: "desktop" | "mobile" = "desktop") =>
+    apiRequest<BehaviorChallengeData>(`/auth/behavior-challenge?mode=${mode}`),
+  sendSmsCode: (payload: {
+    username: string;
+    challenge_id: string;
+    behavior_proof: BehaviorProofPayload;
+  }) =>
+    apiRequest<{
+      sms_token: string;
+      masked_phone: string;
+      expires_in: number;
+      cooldown: number;
+    }>("/auth/sms/send", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  loginByMethod: (
+    username: string,
+    method: string,
+    credential = "",
+    smsToken = ""
+  ) =>
     apiRequest<{
       access_token: string;
       token_type: string;
@@ -262,6 +306,7 @@ export const api = {
         username,
         method,
         credential,
+        sms_token: smsToken,
         risk_context: collectLoginRiskContext(),
       }),
     }),

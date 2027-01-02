@@ -11,11 +11,14 @@ from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints.paw import is_paw_token_valid
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rbac import AuthUser, get_current_user, load_auth_user, require_permissions
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.entities import (
     ActivationCode,
+    BannedFingerprint,
     SysRole,
     SysUser,
     SysUserRole,
@@ -24,7 +27,16 @@ from app.models.entities import (
 )
 from app.schemas.common import ApiResponse
 from app.services.audit import write_audit_log
-from app.services.risk_control import evaluate_login_risk
+from app.services.risk_control import evaluate_login_risk, get_client_ip
+from app.services.sms_gateway import (
+    check_sms_limits,
+    generate_behavior_challenge,
+    issue_sms_otp_token,
+    mark_sms_sent,
+    send_sms_via_gateway,
+    verify_behavior_challenge,
+    verify_sms_otp_token,
+)
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -96,9 +108,16 @@ class AuthMethodsRequest(BaseModel):
 
 class LoginByMethodRequest(BaseModel):
     username: str
-    method: str  # password / sms / wechat_qr / passkey
+    method: str  # password / sms / wechat_qr / passkey / activation_code
     credential: str = ""
+    sms_token: str = ""
     risk_context: dict[str, Any] | None = None
+
+
+class SmsSendRequest(BaseModel):
+    username: str
+    challenge_id: str
+    behavior_proof: dict[str, Any]
 
 
 def _get_or_create_binding(db: Session, user_id: int) -> UserAuthBinding:
@@ -229,6 +248,133 @@ async def login(
     )
 
 
+@router.get("/behavior-challenge", response_model=ApiResponse[dict[str, Any]])
+async def get_behavior_challenge(
+    request: Request,
+    mode: str = "desktop",
+) -> ApiResponse[dict[str, Any]]:
+    """签发无状态键鼠/触控多模态行为验证挑战（支持多 Worker）"""
+    data = generate_behavior_challenge(mode=mode, ttl_seconds=180)
+    return ApiResponse(
+        data=data,
+        request_id=getattr(request.state, "request_id", ""),
+    )
+
+
+@router.post("/sms/send", response_model=ApiResponse[dict[str, Any]])
+async def send_login_sms_code(
+    payload: SmsSendRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """
+    发送登录短信验证码（PoW + 键鼠/触控行为动力学校验 + IP/手机号风控与配额）
+    """
+    # 1. 强制校验 PoW 人机验证令牌
+    if not is_paw_token_valid(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="请先完成人机验证",
+        )
+
+    # 2. 校验客户端 IP 是否处于风控封禁名单
+    client_ip = get_client_ip(request)
+    if client_ip:
+        banned_ip = db.execute(
+            select(BannedFingerprint).where(
+                BannedFingerprint.fp_type == "ip",
+                BannedFingerprint.fp_value == client_ip,
+                BannedFingerprint.is_active == True,  # noqa: E712
+            )
+        ).scalar_one_or_none()
+        if banned_ip:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="当前网络存在安全风险，暂不支持发送短信",
+            )
+
+    # 3. 服务端校验键鼠/触控行为轨迹动力学特征
+    ok_beh, beh_score, err_beh = verify_behavior_challenge(
+        payload.challenge_id, payload.behavior_proof
+    )
+    if not ok_beh:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=err_beh,
+        )
+
+    # 4. 校验账号与绑定手机号
+    uname = payload.username.strip()
+    user = db.execute(select(SysUser).where(SysUser.username == uname)).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="账号不存在")
+
+    binding = _get_or_create_binding(db, user.id)
+    if not binding.phone:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="该账号未绑定手机号",
+        )
+
+    # 5. 冷却时间与手机号/IP 每日配额校验
+    ok_lim, _, err_lim = check_sms_limits(user.username, binding.phone, client_ip)
+    if not ok_lim:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=err_lim,
+        )
+
+    # 6. 生成 6 位随机验证码并通过 WireGuard 加密 UDP 网关下发
+    settings = get_settings()
+    code = f"{secrets.randbelow(900000) + 100000:06d}"
+    ttl = int(settings.sms_code_ttl_seconds)
+    try:
+        gw_res = send_sms_via_gateway(binding.phone, code, ttl_seconds=ttl)
+    except RuntimeError as exc:
+        write_audit_log(
+            db,
+            action="sms_send",
+            resource_type="auth",
+            resource_id=user.username,
+            result="failed",
+            detail={"behavior_score": beh_score, "error": str(exc)},
+            username=user.username,
+            request=request,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+
+    mark_sms_sent(user.username, binding.phone, client_ip, int(settings.sms_send_cooldown_seconds))
+    sms_token = issue_sms_otp_token(user.username, binding.phone, code, ttl_seconds=ttl)
+
+    write_audit_log(
+        db,
+        action="sms_send",
+        resource_type="auth",
+        resource_id=user.username,
+        result="success",
+        detail={
+            "behavior_score": beh_score,
+            "msg_group": gw_res.get("msg_group"),
+            "phone_masked": f"{binding.phone[:3]}****{binding.phone[-4:]}",
+        },
+        username=user.username,
+        request=request,
+    )
+
+    return ApiResponse(
+        data={
+            "sms_token": sms_token,
+            "masked_phone": f"{binding.phone[:3]}****{binding.phone[-4:]}",
+            "expires_in": ttl,
+            "cooldown": int(settings.sms_send_cooldown_seconds),
+        },
+        request_id=getattr(request.state, "request_id", ""),
+    )
+
+
 @router.post("/methods", response_model=ApiResponse[dict[str, Any]])
 async def query_auth_methods(
     payload: AuthMethodsRequest,
@@ -269,14 +415,14 @@ async def query_auth_methods(
         ).scalars().all()
         valid_ac_exists = any(not a.expires_at or a.expires_at > now for a in ac_rows)
 
-    # 严格按顺序筛选该账号实际可用的登录方式：短信验证码 -> Passkey -> 微信扫码 -> 密码 -> 一次性激活码
+    # 严格按顺序筛选该账号实际可用的登录方式（精简提示，不暴露设备名或冗余说明）
     methods: list[dict[str, str]] = []
     if binding.phone:
         methods.append(
             {
                 "code": "sms",
                 "label": "短信验证码",
-                "hint": f"向已绑定手机号 {binding.phone[:3]}****{binding.phone[-4:]} 发送 6 位验证码（演示码：123456）",
+                "hint": "",
             }
         )
     if binding.passkey_enabled:
@@ -284,7 +430,7 @@ async def query_auth_methods(
             {
                 "code": "passkey",
                 "label": "Passkey",
-                "hint": f"使用已绑定的通行密钥（{binding.passkey_label or '本机生物识别'}）免密验证",
+                "hint": "",
             }
         )
     if binding.wechat_id:
@@ -292,7 +438,7 @@ async def query_auth_methods(
             {
                 "code": "wechat_qr",
                 "label": "微信扫码",
-                "hint": f"使用已绑定微信号（{binding.wechat_id}）扫一扫快捷登录",
+                "hint": "",
             }
         )
     if binding.password_configured and user.password_hash:
@@ -300,7 +446,7 @@ async def query_auth_methods(
             {
                 "code": "password",
                 "label": "密码",
-                "hint": "使用账号登录密码认证",
+                "hint": "",
             }
         )
     if valid_ac_exists:
@@ -308,7 +454,7 @@ async def query_auth_methods(
             {
                 "code": "activation_code",
                 "label": "一次性激活码",
-                "hint": "输入管理员签发的一次性激活码（使用一次即失效，登录后须绑定后续登录方式）",
+                "hint": "",
             }
         )
 
@@ -317,7 +463,7 @@ async def query_auth_methods(
             {
                 "code": "password",
                 "label": "密码",
-                "hint": "使用账号登录密码认证",
+                "hint": "",
             }
         )
 
@@ -326,7 +472,6 @@ async def query_auth_methods(
     return ApiResponse(
         data={
             "username": user.username,
-            "display_name": user.display_name,
             "is_system_account": user.is_system_account,
             "default_method": methods[0]["code"],
             "methods": methods,
@@ -366,11 +511,25 @@ async def login_by_method(
             )
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="密码错误")
     elif payload.method == "sms":
-        if payload.credential.strip() != "123456":
+        binding_for_sms = _get_or_create_binding(db, user.id)
+        if not binding_for_sms.phone:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="该账号未绑定手机号，无法使用短信验证码登录",
+            )
+        if not payload.sms_token.strip():
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="短信验证码错误（演示模式请输入 123456）",
+                detail="请先完成人机与图形验证并获取短信验证码",
             )
+        ok_sms, err_sms = verify_sms_otp_token(
+            payload.sms_token,
+            user.username,
+            binding_for_sms.phone,
+            payload.credential,
+        )
+        if not ok_sms:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=err_sms)
     elif payload.method == "activation_code":
         code_str = payload.credential.strip().upper()
         if not code_str:
@@ -397,9 +556,16 @@ async def login_by_method(
                 detail="该激活码已过期，请联系管理员重新签发",
             )
         used_activation = ac
-    elif payload.method in ("wechat_qr", "passkey"):
-        # 演示模式下模拟扫码/Passkey 认证通过；生产环境对接企业微信 OAuth / WebAuthn
-        pass
+    elif payload.method == "wechat_qr":
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="微信扫码认证暂未接入企业微信 OAuth，请使用其他已绑定方式登录",
+        )
+    elif payload.method == "passkey":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="请通过浏览器 Passkey 通行密钥接口完成验证登录",
+        )
     else:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不支持的认证方式")
 

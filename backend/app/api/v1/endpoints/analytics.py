@@ -24,7 +24,7 @@ router = APIRouter(prefix="/analytics", tags=["Data Analytics & NL Criteria"])
 
 def parse_nl_criteria(nl_query: str) -> dict[str, Any]:
     """
-    自然语言统计口径解析器（演示模式采用规则+语义匹配，后期可无缝切至 llama.cpp JSON 输出）
+    自然语言统计口径解析器（内置规则+语义匹配，可无缝切至 llama.cpp JSON 输出）
     支持解析：区域、行业、统计粒度（月/季/年）、特定季度/年份、金额门槛、是否剔除忽略项目。
     """
     q = (nl_query or "").strip()

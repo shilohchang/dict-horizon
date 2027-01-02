@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.2
     llm_timeout_seconds: int = 60
 
+    # 短信认证网关配置（通过 WireGuard 隧道内加密 UDP 对接 Windows 短信网关）
+    sms_gateway_mode: Literal["wg_udp"] = "wg_udp"
+    sms_gateway_host: str = "10.66.0.2"
+    sms_gateway_port: int = 19820
+    sms_gateway_psk: str = ""
+    sms_gateway_timeout_seconds: float = 6.0
+    sms_code_ttl_seconds: int = 300
+    sms_send_cooldown_seconds: int = 60
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
